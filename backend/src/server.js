@@ -655,9 +655,15 @@ function analyzeWechatOpenApiSecurityStatus() {
       pemText = "";
     }
   }
-  const pemHasBegin = pemText.includes("-----BEGIN PUBLIC KEY-----");
-  const pemHasEnd = pemText.includes("-----END PUBLIC KEY-----");
-  const pemBody = pemText
+  // Support PEM passed as escaped one-line env var, e.g. "-----BEGIN...-----\n....\n-----END...-----"
+  const normalizedPemText = String(pemText || "")
+    .replace(/\\r\\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\\r/g, "\n")
+    .trim();
+  const pemHasBegin = normalizedPemText.includes("-----BEGIN PUBLIC KEY-----");
+  const pemHasEnd = normalizedPemText.includes("-----END PUBLIC KEY-----");
+  const pemBody = normalizedPemText
     .replace("-----BEGIN PUBLIC KEY-----", "")
     .replace("-----END PUBLIC KEY-----", "")
     .replace(/\s+/g, "");
@@ -6352,8 +6358,10 @@ server.listen(port, () => {
     });
   } else {
     logWarn("wechat.open_api_security.not_ready", {
+      aesKeyIdConfigured: openApiSecurity.aes256.keyIdConfigured,
       aesConfigured: openApiSecurity.aes256.configured,
       aesLengthOk: openApiSecurity.aes256.lengthOk,
+      rsaKeyIdConfigured: openApiSecurity.rsaPublicKey.keyIdConfigured,
       rsaPemExists: openApiSecurity.rsaPublicKey.fileExists,
       rsaPemValid: openApiSecurity.rsaPublicKey.pemValid,
       rsaPemPath: openApiSecurity.rsaPublicKey.path
