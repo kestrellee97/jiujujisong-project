@@ -1,0 +1,15 @@
+# Local secrets
+backend/.env
+backend/.env.local
+backend/.env.*.local
+backend/secrets/*.pem
+
+# Dependencies
+node_modules
+backend/node_modules
+miniprogram/node_modules
+
+# Local runtime data
+backend/data/*.db
+backend/data/smoke-*.db
+backend/data/regression-*.db

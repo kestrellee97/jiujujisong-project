@@ -1,0 +1,244 @@
+.page {
+  min-height: 100vh;
+  padding: 20rpx 20rpx 36rpx;
+  background: linear-gradient(180deg, #fdf6f2 0%, #f7f4f1 46%, #f4f7ff 100%);
+}
+
+.top-notice {
+  border-radius: var(--r-md);
+  margin-bottom: 12rpx;
+}
+
+.hero-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  padding: 24rpx;
+  margin-bottom: 14rpx;
+  color: #fff;
+  background: linear-gradient(135deg, #1a0e0f 0%, #3a0809 56%, #7e0709 100%);
+  box-shadow: var(--shadow-3);
+}
+
+.hero-eyebrow {
+  font-family: "SF Mono", "Menlo", monospace;
+  font-size: 20rpx;
+  letter-spacing: 2rpx;
+  color: #ffb9ba;
+}
+
+.hero-title {
+  margin-top: 8rpx;
+  font-size: 42rpx;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.hero-sub {
+  margin-top: 8rpx;
+  font-size: var(--fs-12);
+  color: #f8dfdf;
+}
+
+.hero-level {
+  margin-top: 10rpx;
+  display: inline-flex;
+  align-items: center;
+  height: 40rpx;
+  padding: 0 16rpx;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.18);
+  font-size: var(--fs-11);
+  font-weight: 700;
+}
+
+.hero-rabbit {
+  position: absolute;
+  right: -2rpx;
+  bottom: -8rpx;
+  width: 190rpx;
+  height: 230rpx;
+}
+
+.card {
+  background: var(--surface);
+  border: 1rpx solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 20rpx;
+  margin-bottom: 14rpx;
+  box-shadow: var(--shadow-1);
+  animation: card-in 0.28s ease both;
+}
+
+.claim-card {
+  background: linear-gradient(180deg, #fff 0%, #fff8f6 100%);
+}
+
+.section-head {
+  margin-bottom: 12rpx;
+}
+
+.title {
+  font-size: var(--fs-17);
+  font-weight: 700;
+  color: var(--ink-1);
+}
+
+.sub-text {
+  margin-top: 6rpx;
+  color: var(--ink-4);
+  font-size: var(--fs-11);
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10rpx;
+}
+
+.metric-box {
+  border-radius: var(--r-md);
+  border: 1rpx solid var(--line);
+  background: var(--surface-2);
+  padding: 12rpx;
+}
+
+.metric-label {
+  font-size: var(--fs-11);
+  color: var(--ink-4);
+}
+
+.metric-value {
+  margin-top: 4rpx;
+  font-size: var(--fs-15);
+  color: var(--ink-1);
+  font-weight: 700;
+}
+
+.benefit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  border-top: 1rpx dashed var(--line-2);
+  padding: 12rpx 0;
+}
+
+.benefit-row:first-of-type {
+  border-top: 0;
+  padding-top: 4rpx;
+}
+
+.benefit-label {
+  font-size: var(--fs-12);
+  color: var(--ink-3);
+}
+
+.benefit-value {
+  flex: 1;
+  text-align: right;
+  font-size: var(--fs-12);
+  color: var(--ink-2);
+}
+
+.level-up-tip {
+  margin-top: 8rpx;
+  border-radius: var(--r-sm);
+}
+
+.input {
+  border: 1rpx solid var(--line-2);
+  border-radius: var(--r-md);
+  padding: 16rpx;
+  font-size: var(--fs-13);
+  margin-bottom: 12rpx;
+  background: #fff;
+}
+
+.muted {
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+}
+
+.coupon-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  border-top: 1rpx dashed var(--line-2);
+  padding: 14rpx 0;
+}
+
+.coupon-row:first-of-type {
+  border-top: 0;
+  padding-top: 2rpx;
+}
+
+.coupon-main {
+  flex: 1;
+}
+
+.coupon-name {
+  font-size: var(--fs-14);
+  color: var(--ink-1);
+  font-weight: 700;
+}
+
+.coupon-meta {
+  margin-top: 6rpx;
+  font-size: var(--fs-11);
+  color: var(--ink-3);
+}
+
+.ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  border-top: 1rpx dashed var(--line-2);
+  padding: 12rpx 0;
+}
+
+.ledger-row:first-of-type {
+  border-top: 0;
+}
+
+.ledger-main {
+  flex: 1;
+}
+
+.ledger-reason {
+  color: var(--ink-1);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.ledger-meta {
+  margin-top: 5rpx;
+  color: var(--ink-4);
+  font-size: var(--fs-11);
+}
+
+.ledger-delta {
+  font-size: var(--fs-14);
+  font-weight: 700;
+}
+
+.plus {
+  color: var(--success);
+}
+
+.minus {
+  color: var(--error);
+}
+
+@keyframes card-in {
+  from {
+    transform: translateY(10rpx);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

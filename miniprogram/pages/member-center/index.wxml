@@ -1,0 +1,106 @@
+<view class="page">
+  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
+
+  <view class="hero-card">
+    <view class="hero-eyebrow">JIU JU JI SONG CLUB</view>
+    <view class="hero-title">会员中心</view>
+    <view class="hero-sub">积分成长 · 券包优惠 · 专属权益</view>
+    <view class="hero-level">{{profile ? profile.levelText : "青铜会员"}}</view>
+    <image class="hero-rabbit" src="/assets/rabbit-mascot.png" mode="aspectFit" />
+  </view>
+
+  <view class="card claim-card">
+    <view class="section-head">
+      <view class="title">会员领券</view>
+      <view class="sub-text">输入活动券码立即到账</view>
+    </view>
+    <input
+      class="input"
+      placeholder="输入优惠券码（如 MEMBER8）"
+      value="{{claimCouponCode}}"
+      bindinput="onInputClaimCouponCode"
+    />
+    <button type="primary" loading="{{claiming}}" bindtap="onTapClaimCoupon">立即领取</button>
+  </view>
+
+  <view wx:if="{{profile}}" class="card">
+    <view class="section-head">
+      <view class="title">会员档案</view>
+      <view class="sub-text">账户累计贡献</view>
+    </view>
+    <view class="metric-grid">
+      <view class="metric-box">
+        <view class="metric-label">当前积分</view>
+        <view class="metric-value num">{{profile.points}}</view>
+      </view>
+      <view class="metric-box">
+        <view class="metric-label">累计成长</view>
+        <view class="metric-value num">{{profile.totalEarnedPoints}}</view>
+      </view>
+      <view class="metric-box">
+        <view class="metric-label">累计消费</view>
+        <view class="metric-value num">¥{{profile.totalSpentAmountText}}</view>
+      </view>
+      <view class="metric-box">
+        <view class="metric-label">累计订单</view>
+        <view class="metric-value num">{{profile.totalOrderCount}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{benefits}}" class="card">
+    <view class="section-head">
+      <view class="title">等级权益</view>
+      <view class="sub-text">越高等级，配送与优惠越优先</view>
+    </view>
+    <view class="benefit-row">
+      <view class="benefit-label">当前等级</view>
+      <view class="jjjs-tag jjjs-tag--brand">{{benefits.currentLevel}}</view>
+    </view>
+    <view class="benefit-row">
+      <view class="benefit-label">配送权益</view>
+      <view class="benefit-value">{{benefits.deliveryPriorityText}}</view>
+    </view>
+    <view class="benefit-row">
+      <view class="benefit-label">专属券</view>
+      <view class="benefit-value">{{benefits.exclusiveCouponCodes || "暂无"}}</view>
+    </view>
+    <view wx:if="{{benefits.nextLevel}}" class="jjjs-notice jjjs-notice--warning level-up-tip">
+      距离 {{benefits.nextLevel.level}} 还差 {{benefits.nextLevel.pointsToNextLevel}} 积分
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">我的券包</view>
+      <view class="sub-text">共 {{coupons.length}} 张</view>
+    </view>
+    <view wx:if="{{coupons.length === 0}}" class="muted">暂无已领取优惠券</view>
+    <block wx:for="{{coupons}}" wx:key="rowKey">
+      <view class="coupon-row">
+        <view class="coupon-main">
+          <view class="coupon-name">{{item.coupon.name}}</view>
+          <view class="coupon-meta num">立减 ¥{{item.coupon.discountAmountText}} · 满 ¥{{item.coupon.minSpendAmountText}}</view>
+        </view>
+        <view class="jjjs-tag {{item.usableTagClass}}">{{item.usableText}}</view>
+      </view>
+    </block>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">积分流水</view>
+      <view class="sub-text">最近 {{pointsLedger.length}} 条</view>
+    </view>
+    <view wx:if="{{pointsLedger.length === 0}}" class="muted">暂无积分流水</view>
+    <block wx:for="{{pointsLedger}}" wx:key="ledgerId">
+      <view class="ledger-row">
+        <view class="ledger-main">
+          <view class="ledger-reason">{{item.reason}}</view>
+          <view class="ledger-meta">{{item.sourceText}}</view>
+        </view>
+        <view class="ledger-delta {{item.deltaClass}} num">{{item.deltaText}}</view>
+      </view>
+    </block>
+  </view>
+</view>

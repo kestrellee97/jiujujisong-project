@@ -1,0 +1,60 @@
+<view class="page">
+  <view class="hero-card">
+    <view class="hero-title">我的订单</view>
+    <view class="hero-sub">角色：{{roleOptions[roleIndex].label}}</view>
+    <view class="hero-sub">权限策略：{{permissionVersion}}</view>
+    <view wx:if="{{permissionEffectiveAt}}" class="hero-sub">生效：{{permissionEffectiveAt}}</view>
+  </view>
+
+  <view class="card">
+    <view class="title">角色与筛选</view>
+    <picker mode="selector" range="{{roleOptions}}" range-key="label" value="{{roleIndex}}" bindchange="onChangeRole">
+      <view class="picker">当前角色：{{roleOptions[roleIndex].label}}</view>
+    </picker>
+    <input
+      class="input"
+      placeholder="操作人标识（如 finance_01）"
+      value="{{operator}}"
+      bindinput="onInputOperator"
+    />
+    <view class="action-row">
+      <button bindtap="onTapSaveActor">保存角色</button>
+      <button bindtap="onTapOpenAuditLogs" disabled="{{!canOpenAuditLogs}}">审计日志</button>
+    </view>
+
+    <picker mode="selector" range="{{statusOptions}}" range-key="label" value="{{statusIndex}}" bindchange="onChangeStatus">
+      <view class="picker">状态筛选：{{statusOptions[statusIndex].label}}</view>
+    </picker>
+    <view class="action-row">
+      <button loading="{{loading}}" bindtap="fetchOrders">刷新列表</button>
+      <button bindtap="onTapOpenDispatchBoard" disabled="{{!canOpenDispatchBoard}}">履约看板</button>
+      <button bindtap="onTapOpenAfterSaleList" disabled="{{!canOpenAfterSaleConsole}}">售后处理</button>
+      <button bindtap="onTapOpenOpsConsole" disabled="{{!canOpenOpsConsole}}">运营后台</button>
+      <button bindtap="onTapOpenQaCenter">验收中心</button>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="title">订单列表（{{orders.length}}）</view>
+    <block wx:if="{{orders.length > 0}}">
+      <block wx:for="{{orders}}" wx:key="orderId">
+        <view class="order-item" data-order-id="{{item.orderId}}" bindtap="onTapOpenOrder">
+          <view class="order-head">
+            <view class="order-id num">#{{item.orderId}}</view>
+            <view class="{{item.statusClass}}">{{item.statusText}}</view>
+          </view>
+          <view class="order-line">派单状态：{{item.dispatchStatus}}</view>
+          <view class="order-line num">实付金额：¥{{item.summary.totalAmount}}</view>
+          <view class="order-line ellipsis-2">收货地址：{{item.selectedAddressText}}</view>
+        </view>
+      </block>
+    </block>
+    <view wx:else class="empty-card">
+      <image class="empty-rabbit" src="/assets/rabbit-mascot.png" mode="aspectFit" />
+      <view class="empty-title">暂时没有订单</view>
+      <view class="empty-sub">切换筛选条件后再试试看</view>
+    </view>
+  </view>
+
+  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error">{{error}}</view>
+</view>

@@ -1,0 +1,147 @@
+<view class="page">
+  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
+
+  <view class="hero-card">
+    <view class="hero-eyebrow">DISPATCH BOARD</view>
+    <view class="hero-title">履约看板</view>
+    <view class="hero-sub">实时接单、改派、轨迹上报</view>
+    <view class="hero-meta">
+      <view class="jjjs-tag jjjs-tag--brand">角色 {{actorRole}}</view>
+      <view class="jjjs-tag jjjs-tag--warning">10km 内履约</view>
+      <view wx:if="{{!canManageDispatch}}" class="jjjs-tag jjjs-tag--warning">只读模式</view>
+    </view>
+    <view class="hero-actions">
+      <button loading="{{loading}}" bindtap="refreshBoard">刷新看板</button>
+      <button bindtap="onTapOpenOrderList">打开订单列表</button>
+    </view>
+    <view wx:if="{{!canViewBoard}}" class="hero-tip">当前角色无看板权限（需 ops/warehouse/admin）</view>
+  </view>
+
+  <view class="card" wx:if="{{canViewBoard}}">
+    <view class="section-head">
+      <view class="title">履约订单</view>
+      <view class="sub-text">共 {{orders.length}} 条</view>
+    </view>
+    <block wx:if="{{orders.length > 0}}">
+      <block wx:for="{{orders}}" wx:key="orderId">
+        <view class="order-item">
+          <view class="order-top">
+            <view class="order-id num">{{item.orderId}}</view>
+            <view class="order-tags">
+              <view class="jjjs-tag {{item.orderStatusClass}}">{{item.orderStatusText}}</view>
+              <view class="jjjs-tag {{item.dispatchStatusClass}}">{{item.dispatchStatusText}}</view>
+            </view>
+          </view>
+          <view class="desc num">金额：¥{{item.summary.totalAmount}}</view>
+          <view class="desc">会员等级：{{item.memberLevelText}}（优先级 {{item.dispatchPriority || 0}}）</view>
+          <view class="desc">优先策略：{{item.dispatchPriorityReason || '标准出单'}}</view>
+          <view class="desc">当前骑手：{{item.riderName || '未分配'}}</view>
+          <view class="desc">配送阶段：{{item.deliveryStageText}}</view>
+          <view wx:if="{{item.dynamicEtaMinutes !== null}}" class="desc">
+            动态 ETA：约 {{item.dynamicEtaMinutes}} 分钟（剩余 {{item.remainingDistanceKm}} km）
+          </view>
+          <view wx:if="{{trackByOrder[item.orderId].riderLastLocation}}" class="desc">
+            最新定位：{{trackByOrder[item.orderId].riderLastLocation.lat}}, {{trackByOrder[item.orderId].riderLastLocation.lng}}
+          </view>
+          <picker
+            mode="selector"
+            range="{{riders}}"
+            range-key="riderName"
+            value="{{riderIndexByOrder[item.orderId] || 0}}"
+            data-order-id="{{item.orderId}}"
+            bindchange="onChangeRider"
+            disabled="{{!canManageDispatch}}"
+          >
+            <view class="picker">
+              选择骑手：{{riders[(riderIndexByOrder[item.orderId] || 0)].riderName || '无可用骑手'}}
+            </view>
+          </picker>
+          <view class="actions">
+            <button
+              size="mini"
+              data-order-id="{{item.orderId}}"
+              loading="{{actionLoadingMap['accept_' + item.orderId]}}"
+              disabled="{{item.status !== 'PAID' || !canManageDispatch || actionLoadingMap['accept_' + item.orderId]}}"
+              bindtap="onTapAccept"
+            >
+              接单
+            </button>
+            <button
+              size="mini"
+              data-order-id="{{item.orderId}}"
+              loading="{{actionLoadingMap['reassign_' + item.orderId]}}"
+              disabled="{{(item.status !== 'PAID' && item.status !== 'FULFILLING') || !canManageDispatch || actionLoadingMap['reassign_' + item.orderId]}}"
+              bindtap="onTapReassign"
+            >
+              改派
+            </button>
+            <button size="mini" data-order-id="{{item.orderId}}" bindtap="onTapOpenOrder">
+              查看
+            </button>
+            <button size="mini" data-order-id="{{item.orderId}}" bindtap="onTapShowTrackMap">
+              轨迹地图
+            </button>
+          </view>
+          <view class="actions">
+            <button
+              size="mini"
+              data-order-id="{{item.orderId}}"
+              data-stage="PICKING"
+              loading="{{actionLoadingMap['stage_' + item.orderId + '_PICKING']}}"
+              disabled="{{(item.status !== 'PAID' && item.status !== 'FULFILLING') || !canManageDispatch || actionLoadingMap['stage_' + item.orderId + '_PICKING']}}"
+              bindtap="onTapSetStage"
+            >
+              拣货中
+            </button>
+            <button
+              size="mini"
+              data-order-id="{{item.orderId}}"
+              data-stage="DELIVERING"
+              loading="{{actionLoadingMap['stage_' + item.orderId + '_DELIVERING']}}"
+              disabled="{{(item.status !== 'PAID' && item.status !== 'FULFILLING') || !canManageDispatch || actionLoadingMap['stage_' + item.orderId + '_DELIVERING']}}"
+              bindtap="onTapSetStage"
+            >
+              配送中
+            </button>
+            <button
+              size="mini"
+              data-order-id="{{item.orderId}}"
+              data-stage="DELIVERED"
+              loading="{{actionLoadingMap['stage_' + item.orderId + '_DELIVERED']}}"
+              disabled="{{item.status !== 'FULFILLING' || !canManageDispatch || actionLoadingMap['stage_' + item.orderId + '_DELIVERED']}}"
+              bindtap="onTapSetStage"
+            >
+              送达完成
+            </button>
+            <button
+              size="mini"
+              data-order-id="{{item.orderId}}"
+              loading="{{actionLoadingMap['location_' + item.orderId]}}"
+              disabled="{{(item.status !== 'PAID' && item.status !== 'FULFILLING') || !canManageDispatch || actionLoadingMap['location_' + item.orderId]}}"
+              bindtap="onTapReportLocation"
+            >
+              上报位置
+            </button>
+          </view>
+        </view>
+      </block>
+    </block>
+    <view wx:else class="muted">暂无履约订单</view>
+  </view>
+
+  <view wx:if="{{selectedTrackOrderId}}" class="card">
+    <view class="section-head">
+      <view class="title">轨迹地图</view>
+      <view class="sub-text">{{selectedTrackOrderId}}</view>
+    </view>
+    <map
+      class="track-map"
+      latitude="{{mapLatitude}}"
+      longitude="{{mapLongitude}}"
+      markers="{{mapMarkers}}"
+      polyline="{{mapPolyline}}"
+      show-location="true"
+      scale="15"
+    />
+  </view>
+</view>

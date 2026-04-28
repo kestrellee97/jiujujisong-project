@@ -1,0 +1,15 @@
+{
+  "name": "wechat-liquor-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/bootstrap.js",
+    "smoke": "node scripts/smoke-keyflows.mjs",
+    "regression": "node scripts/e2e-regression.mjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  }
+}

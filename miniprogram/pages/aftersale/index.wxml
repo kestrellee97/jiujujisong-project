@@ -1,0 +1,103 @@
+<view class="page">
+  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
+
+  <view class="hero-card">
+    <view class="hero-eyebrow">AFTER-SALE SERVICE</view>
+    <view class="hero-title">售后服务中心</view>
+    <view class="hero-sub">退款 / 退货 / 补发 / 工单，一站式处理</view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">发起售后申请</view>
+      <view class="sub-text">订单级处理，支持多种售后类型</view>
+    </view>
+    <input
+      class="input"
+      placeholder="请输入订单号"
+      value="{{orderId}}"
+      bindinput="onInputOrderId"
+    />
+    <view class="action-row">
+      <button loading="{{loading}}" bindtap="refreshAll">加载订单与售后记录</button>
+      <button bindtap="onTapOpenAfterSaleList">打开售后处理台</button>
+    </view>
+    <picker
+      mode="selector"
+      range="{{typeOptions}}"
+      range-key="label"
+      value="{{typeIndex}}"
+      bindchange="onChangeType"
+    >
+      <view class="picker">售后类型：{{typeOptions[typeIndex].label}}</view>
+    </picker>
+    <input
+      class="input"
+      placeholder="请填写售后原因（必填）"
+      value="{{reason}}"
+      bindinput="onInputReason"
+    />
+    <textarea
+      class="textarea"
+      placeholder="问题描述（可选）"
+      value="{{description}}"
+      bindinput="onInputDescription"
+    />
+    <input
+      class="input"
+      type="digit"
+      placeholder="期望退款金额（退款场景可填）"
+      value="{{requestedAmount}}"
+      bindinput="onInputAmount"
+    />
+    <button type="primary" loading="{{loading}}" bindtap="onTapSubmit">提交售后申请</button>
+  </view>
+
+  <view wx:if="{{order}}" class="card order-card">
+    <view class="section-head">
+      <view class="title">订单信息</view>
+      <view class="sub-text">订单号：{{order.orderId}}</view>
+    </view>
+    <view class="order-grid">
+      <view class="order-item">
+        <view class="order-label">订单状态</view>
+        <view class="order-value">{{order.status}}</view>
+      </view>
+      <view class="order-item">
+        <view class="order-label">应付金额</view>
+        <view class="order-value num">¥{{order.summary.totalAmount}}</view>
+      </view>
+    </view>
+    <view class="order-address">地址：{{order.selectedAddressText}}</view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">售后记录</view>
+      <view class="sub-text">共 {{tickets.length}} 条</view>
+    </view>
+    <block wx:if="{{tickets.length > 0}}">
+      <block wx:for="{{tickets}}" wx:key="afterSaleId">
+        <view class="ticket">
+          <view class="ticket-top">
+            <view class="ticket-id num">{{item.afterSaleId}}</view>
+            <view class="ticket-tags">
+              <view class="jjjs-tag jjjs-tag--brand">{{item.typeText}}</view>
+              <view class="jjjs-tag {{item.statusClass}}">{{item.statusText}}</view>
+            </view>
+          </view>
+          <view class="desc">原因：{{item.reason}}</view>
+          <view class="desc" wx:if="{{item.description}}">描述：{{item.description}}</view>
+          <view class="desc" wx:if="{{item.requestedAmount > 0}}">
+            申请金额：¥{{item.requestedAmountText}}
+          </view>
+          <view class="desc" wx:if="{{item.approvedAmount > 0}}">
+            审核金额：¥{{item.approvedAmountText}}
+          </view>
+          <view class="ticket-time">创建时间戳：{{item.createdAtText}}</view>
+        </view>
+      </block>
+    </block>
+    <view wx:else class="muted">暂无售后记录</view>
+  </view>
+</view>

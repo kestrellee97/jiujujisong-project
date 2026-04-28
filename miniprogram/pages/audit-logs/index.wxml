@@ -1,0 +1,125 @@
+<view class="page">
+  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
+
+  <view class="hero-card">
+    <view class="hero-eyebrow">AUDIT TRAIL</view>
+    <view class="hero-title">审计日志</view>
+    <view class="hero-sub">关键操作可追踪、可回溯</view>
+    <view class="hero-meta">
+      <view class="jjjs-tag jjjs-tag--brand">角色 {{actorRole}}</view>
+      <view wx:if="{{!canViewAudit}}" class="jjjs-tag jjjs-tag--warning">无查看权限</view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">筛选条件</view>
+      <view class="sub-text">按动作与操作人过滤日志</view>
+    </view>
+    <picker
+      mode="selector"
+      range="{{actionOptions}}"
+      range-key="label"
+      value="{{actionIndex}}"
+      bindchange="onChangeAction"
+    >
+      <view class="picker">动作：{{actionOptions[actionIndex].label}}</view>
+    </picker>
+    <picker
+      mode="selector"
+      range="{{resultOptions}}"
+      range-key="label"
+      value="{{resultIndex}}"
+      bindchange="onChangeResult"
+    >
+      <view class="picker">结果：{{resultOptions[resultIndex].label}}</view>
+    </picker>
+    <picker
+      mode="selector"
+      range="{{targetTypeOptions}}"
+      range-key="label"
+      value="{{targetTypeIndex}}"
+      bindchange="onChangeTargetType"
+    >
+      <view class="picker">目标类型：{{targetTypeOptions[targetTypeIndex].label}}</view>
+    </picker>
+    <input
+      class="input"
+      placeholder="操作人（留空为全部）"
+      value="{{operator}}"
+      bindinput="onInputOperator"
+    />
+    <input
+      class="input"
+      placeholder="目标ID（如 orderId / afterSaleId）"
+      value="{{targetId}}"
+      bindinput="onInputTargetId"
+    />
+    <button loading="{{loading}}" bindtap="fetchLogs" disabled="{{!canViewAudit}}">刷新日志</button>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">日志列表</view>
+      <view class="sub-text">共 {{logs.length}} 条</view>
+    </view>
+    <block wx:if="{{logs.length > 0}}">
+      <block wx:for="{{logs}}" wx:key="id">
+        <view class="log-item">
+          <view class="log-top">
+            <view class="action">{{item.action}}</view>
+            <view class="jjjs-tag {{item.resultClass}}">{{item.resultText}}</view>
+          </view>
+          <view class="desc">操作人：{{item.operator}}（{{item.roleText}}）</view>
+          <view class="desc">目标：{{item.targetTypeText}} / {{item.targetIdText}}</view>
+          <view wx:if="{{item.message}}" class="desc">信息：{{item.message}}</view>
+          <view class="time">时间戳：{{item.at}}</view>
+          <view class="log-actions">
+            <button
+              size="mini"
+              data-log-id="{{item.id}}"
+              bindtap="onTapViewDetail"
+            >
+              查看详情
+            </button>
+          </view>
+        </view>
+      </block>
+    </block>
+    <view wx:else class="muted">暂无日志</view>
+  </view>
+
+  <view wx:if="{{selectedLogDetail}}" class="card">
+    <view class="section-head">
+      <view class="title">日志详情</view>
+      <view class="sub-text">{{selectedLogDetail.id}}</view>
+    </view>
+    <view class="detail-head">
+      <view class="desc strong">{{selectedLogDetail.action}}</view>
+      <view class="jjjs-tag {{selectedLogDetail.resultClass}}">{{selectedLogDetail.resultText}}</view>
+    </view>
+    <view class="desc">操作人：{{selectedLogDetail.operator}}（{{selectedLogDetail.roleText}}）</view>
+    <view class="desc">目标：{{selectedLogDetail.targetTypeText}} / {{selectedLogDetail.targetIdText}}</view>
+    <view wx:if="{{selectedLogDetail.message}}" class="desc">信息：{{selectedLogDetail.message}}</view>
+    <view class="time">时间戳：{{selectedLogDetail.at}}</view>
+
+    <view class="detail-title">字段变更摘要</view>
+    <view wx:if="{{selectedLogDetail.diffLines.length === 0}}" class="muted">无显式字段变化</view>
+    <block wx:for="{{selectedLogDetail.diffLines}}" wx:key="*this">
+      <view class="diff-line">{{item}}</view>
+    </block>
+
+    <view class="detail-title">Before</view>
+    <view class="json-block">{{selectedLogDetail.beforeJson}}</view>
+
+    <view class="detail-title">After</view>
+    <view class="json-block">{{selectedLogDetail.afterJson}}</view>
+
+    <view class="detail-title">Meta</view>
+    <view class="json-block">{{selectedLogDetail.metaJson}}</view>
+
+    <view class="log-actions">
+      <button size="mini" bindtap="onTapClearDetail">收起详情</button>
+    </view>
+  </view>
+</view>

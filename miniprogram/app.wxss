@@ -1,0 +1,35 @@
+@import "/styles/jjjs-tokens.wxss";
+
+page {
+  background:
+    radial-gradient(140% 80% at 0% -10%, rgba(231, 22, 25, 0.08) 0%, transparent 48%),
+    radial-gradient(120% 70% at 100% -20%, rgba(200, 162, 75, 0.08) 0%, transparent 55%),
+    var(--bg);
+  color: var(--ink-1);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+}
+
+button {
+  min-height: var(--hit-area);
+  border-radius: var(--r-pill);
+  border: 1rpx solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink-1);
+  font-weight: 600;
+  font-size: var(--fs-14);
+}
+
+button::after {
+  border: none;
+}
+
+button[type="primary"] {
+  border-color: transparent;
+  color: #fff;
+  background: linear-gradient(95deg, var(--brand) 0%, var(--brand-600) 100%);
+  box-shadow: var(--shadow-brand);
+}
+
+button[disabled] {
+  opacity: 0.55;
+}

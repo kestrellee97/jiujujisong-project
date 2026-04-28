@@ -1,0 +1,32 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/qa-center/index",
+    "pages/member-center/index",
+    "pages/dispatch-board/index",
+    "pages/order-list/index",
+    "pages/ops-console/index",
+    "pages/order-state-alerts/index",
+    "pages/order-detail/index",
+    "pages/aftersale/index",
+    "pages/aftersale-list/index",
+    "pages/audit-logs/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "酒局急送",
+    "navigationBarBackgroundColor": "#FFF2E4",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F8FAFC"
+  },
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于定位附近前置仓并估算配送时效"
+    }
+  },
+  "requiredPrivateInfos": [
+    "getLocation",
+    "chooseLocation"
+  ],
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}
