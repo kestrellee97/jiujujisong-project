@@ -3427,7 +3427,15 @@ app.get("/health", (_req, res) => {
       mode: getWechatRefundMode()
     },
     wechatOpenApiSecurity: {
-      ready: Boolean(openApiSecurity.ready)
+      ready: Boolean(openApiSecurity.ready),
+      checks: {
+        aesKeyIdConfigured: Boolean(openApiSecurity?.aes256?.keyIdConfigured),
+        aesKeyConfigured: Boolean(openApiSecurity?.aes256?.configured),
+        aesLengthOk: Boolean(openApiSecurity?.aes256?.lengthOk),
+        rsaKeyIdConfigured: Boolean(openApiSecurity?.rsaPublicKey?.keyIdConfigured),
+        rsaPemValid: Boolean(openApiSecurity?.rsaPublicKey?.pemValid),
+        rsaPemSource: String(openApiSecurity?.rsaPublicKey?.providedBy || "unknown")
+      }
     }
   });
 });
