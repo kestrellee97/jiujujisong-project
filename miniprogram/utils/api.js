@@ -4,6 +4,28 @@ import {
   TRANSPORT_MODE,
   ensureCloudContainerReady
 } from "./runtime";
+
+const URLSearchParams =
+  typeof globalThis !== "undefined" && typeof globalThis.URLSearchParams === "function"
+    ? globalThis.URLSearchParams
+    : class URLSearchParamsCompat {
+        constructor() {
+          this.map = {};
+        }
+        set(key, value) {
+          this.map[String(key)] = String(value);
+        }
+        append(key, value) {
+          this.set(key, value);
+        }
+        toString() {
+          const keys = Object.keys(this.map);
+          return keys
+            .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(this.map[key])}`)
+            .join("&");
+        }
+      };
+
 const ACTOR_STORAGE_KEY = "mall_actor_context_v1";
 const DEFAULT_ROLE = "customer";
 const DEFAULT_OPERATOR = "miniapp_customer";

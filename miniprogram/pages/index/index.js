@@ -385,6 +385,12 @@ Page({
     });
   },
 
+  onTapOpenOpsConsole() {
+    wx.navigateTo({
+      url: "/pages/ops-console/index"
+    });
+  },
+
   onTapOpenQaCenter() {
     wx.navigateTo({
       url: "/pages/qa-center/index"
