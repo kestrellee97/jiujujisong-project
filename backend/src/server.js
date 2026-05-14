@@ -19,7 +19,7 @@ import {
   verifyWechatPaySerial,
   verifyWechatPayV3Signature
 } from "./payment.js";
-import { getStateStoreMeta } from "./state-store.js";
+import { getStateStoreMeta } from "./repositories/state-store.js";
 import {
   sendAfterSaleSlaAlert,
   sendOpsHealthAlert,

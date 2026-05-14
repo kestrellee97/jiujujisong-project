@@ -1,0 +1,68 @@
+import { getStateDb, loadStateEntries } from "./state-store.js";
+import { createMapStoreRepository } from "./map-store-repository.js";
+
+export function createAfterSaleSlaRepository() {
+  const db = getStateDb();
+  const repository = createMapStoreRepository({
+    db,
+    loadLegacyEntries: loadStateEntries,
+    schemaSql: `
+      CREATE TABLE IF NOT EXISTS aftersale_sla_alert_state (
+        after_sale_id TEXT PRIMARY KEY,
+        code TEXT NOT NULL,
+        last_alert_at INTEGER NOT NULL,
+        payload_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_aftersale_sla_alert_state_code
+        ON aftersale_sla_alert_state(code, last_alert_at DESC);
+
+      CREATE TABLE IF NOT EXISTS aftersale_sla_runs (
+        run_id TEXT PRIMARY KEY,
+        trigger TEXT NOT NULL,
+        run_at INTEGER NOT NULL,
+        payload_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_aftersale_sla_runs_run_at
+        ON aftersale_sla_runs(run_at DESC);
+    `,
+    stores: [
+      {
+        name: "alertState",
+        table: "aftersale_sla_alert_state",
+        keyColumn: "after_sale_id",
+        legacyKey: "afterSaleSlaAlertState",
+        insertSql: `
+          INSERT INTO aftersale_sla_alert_state (after_sale_id, code, last_alert_at, payload_json)
+          VALUES (?, ?, ?, ?)
+        `,
+        toRow: (afterSaleId, item) => [
+          String(afterSaleId || ""),
+          String(item?.code || ""),
+          Number(item?.lastAlertAt || Date.now()),
+          JSON.stringify(item || {})
+        ]
+      },
+      {
+        name: "runs",
+        table: "aftersale_sla_runs",
+        keyColumn: "run_id",
+        legacyKey: "afterSaleSlaRuns",
+        insertSql: `
+          INSERT INTO aftersale_sla_runs (run_id, trigger, run_at, payload_json)
+          VALUES (?, ?, ?, ?)
+        `,
+        toRow: (runId, run) => [
+          String(runId || ""),
+          String(run?.trigger || "manual"),
+          Number(run?.runAt || Date.now()),
+          JSON.stringify(run || {})
+        ]
+      }
+    ]
+  });
+  return {
+    alertState: repository.maps.alertState,
+    runs: repository.maps.runs,
+    persist: repository.persist
+  };
+}

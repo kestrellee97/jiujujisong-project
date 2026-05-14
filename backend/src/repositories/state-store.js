@@ -1,3 +1,10 @@
+// V2 重构 M1 Round 2：state-store 移自 src/state-store.js
+// 改动：
+//   - 不再在 module load 时建表（CREATE TABLE state_kv 移至 bootstrap/schema.js#baseline migration）
+//   - 不再调用 runMigrations（已并入 bootstrap/schema.js#applySchema）
+//   - 模块级仍创建 db 连接（保持 data.js / c-end-shop.js 等顶层调用 getStateDb 的兼容）
+//   - selectStmt / upsertStmt 改为函数内 lazy prepare，避免 state_kv 表尚未创建时 prepare 报错
+
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -6,26 +13,10 @@ const DB_PATH = process.env.MALL_DB_PATH || join(process.cwd(), "data", "mall.db
 mkdirSync(dirname(DB_PATH), { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
-db.exec(`
-  CREATE TABLE IF NOT EXISTS state_kv (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL,
-    updated_at INTEGER NOT NULL
-  );
-`);
-
-const selectStmt = db.prepare("SELECT value FROM state_kv WHERE key = ?");
-const upsertStmt = db.prepare(`
-  INSERT INTO state_kv (key, value, updated_at)
-  VALUES (?, ?, ?)
-  ON CONFLICT(key) DO UPDATE SET
-    value = excluded.value,
-    updated_at = excluded.updated_at
-`);
 
 export function loadStateEntries(key) {
   try {
-    const row = selectStmt.get(String(key));
+    const row = db.prepare("SELECT value FROM state_kv WHERE key = ?").get(String(key));
     if (!row?.value) {
       return [];
     }
@@ -38,6 +29,13 @@ export function loadStateEntries(key) {
 
 export function saveStateSnapshot(snapshot) {
   const now = Date.now();
+  const upsertStmt = db.prepare(`
+    INSERT INTO state_kv (key, value, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = excluded.updated_at
+  `);
   try {
     db.exec("BEGIN");
     for (const [key, entries] of Object.entries(snapshot)) {
@@ -58,4 +56,8 @@ export function getStateStoreMeta() {
   return {
     dbPath: DB_PATH
   };
+}
+
+export function getStateDb() {
+  return db;
 }

@@ -55,4 +55,6 @@ if (process.getMaxListeners() < 64) {
   process.setMaxListeners(64);
 }
 
+// V2 重构 M1 Round 2：先跑 bootstrap/index.js（建表 + 灌种子），再加载 server.js
+await import("./bootstrap/index.js");
 await import("./server.js");
