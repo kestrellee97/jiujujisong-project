@@ -205,7 +205,15 @@ import {
   updateRiderLocation
 } from "./order.js";
 import { getRouteEstimate } from "./route.js";
-import { WebSocketServer } from "ws";
+// V2 重构 M1 Round 3：基础设施层 import
+import { attachRealtimeServer, broadcastToOrderSubscribers } from "./realtime/ws-server.js";
+import { createTraceMiddleware } from "./middlewares/trace.js";
+import { errorHandler } from "./middlewares/error-handler.js";
+import { startOrderTimeoutSweeper } from "./jobs/order-timeout.sweeper.js";
+import { startDispatchReassignSweeper } from "./jobs/dispatch-reassign.sweeper.js";
+import { startRefundReconcileSweeper } from "./jobs/refund-reconcile.sweeper.js";
+import { startAfterSaleSlaSweeper } from "./jobs/aftersale-sla.sweeper.js";
+import { startOpsMonitorSweeper } from "./jobs/ops-monitor.sweeper.js";
 
 // The service composes many modules that each register a shutdown hook.
 // Raising the listener cap avoids noisy warnings during regression spins.
@@ -244,7 +252,7 @@ const riders = [
   { riderId: "rider_002", riderName: "李四", phone: "13800000002", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS },
   { riderId: "rider_003", riderName: "王五", phone: "13800000003", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS }
 ];
-const wsClients = new Set();
+// wsClients 已迁至 realtime/ws-server.js（M1 Round 3 私有持有）
 const inFlightRefundRequests = new Set();
 // AFTERSALE_* / OPS_MONITOR_* 已抽至 config/constants.js
 const ORDER_STATE_MACHINE_DEFAULT = {
@@ -719,34 +727,8 @@ app.use(
     }
   })
 );
-app.use((req, res, next) => {
-  const traceId = String(req.headers["x-trace-id"] || "").trim() || createTraceId();
-  req.traceId = traceId;
-  req.requestAt = Date.now();
-  res.setHeader("x-trace-id", traceId);
-  res.on("finish", () => {
-    const elapsedMs = Math.max(0, Date.now() - Number(req.requestAt || Date.now()));
-    const actor = req.actor || resolveActor(req);
-    recordHttpMetric({
-      ts: Date.now(),
-      method: req.method,
-      path: req.path,
-      statusCode: res.statusCode,
-      elapsedMs
-    });
-    logInfo("http.request", {
-      traceId,
-      method: req.method,
-      path: req.path,
-      statusCode: res.statusCode,
-      elapsedMs,
-      role: actor.role,
-      operator: actor.operator,
-      ip: req.ip
-    });
-  });
-  next();
-});
+// trace 中间件已抽至 middlewares/trace.js（M1 Round 3）
+app.use(createTraceMiddleware({ resolveActor }));
 
 function resolveActor(req) {
   const role = String(req.headers["x-role"] || "customer")
@@ -1170,84 +1152,18 @@ async function runWithIdempotency(req, res, { scope, handler }) {
   }
 }
 
-function safeWsSend(socket, payload) {
-  if (socket.readyState !== 1) {
-    return;
-  }
-  socket.send(JSON.stringify(payload));
-}
-
+// safeWsSend / attachRealtimeServer 已迁至 realtime/ws-server.js（M1 Round 3）
+// broadcastOrderUpdate 留在 server.js（依赖 toOrderResponse），用 broadcastToOrderSubscribers 路由消息
 function broadcastOrderUpdate(order, reason = "order_update") {
   const orderId = String(order?.orderId || "");
   if (!orderId) {
     return;
   }
-  const message = {
+  broadcastToOrderSubscribers(orderId, {
     type: "order_update",
     reason,
     order: toOrderResponse(order),
     ts: Date.now()
-  };
-
-  for (const client of wsClients) {
-    if (client.orderIds.size > 0 && !client.orderIds.has(orderId)) {
-      continue;
-    }
-    safeWsSend(client.socket, message);
-  }
-}
-
-function attachRealtimeServer(httpServer) {
-  const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
-
-  wss.on("connection", (socket) => {
-    const client = {
-      socket,
-      orderIds: new Set()
-    };
-    wsClients.add(client);
-    safeWsSend(socket, { type: "connected", ts: Date.now() });
-
-    socket.on("message", (raw) => {
-      try {
-        const msg = JSON.parse(String(raw || ""));
-        if (msg?.action === "subscribe_order" && msg.orderId) {
-          client.orderIds.add(String(msg.orderId));
-          safeWsSend(socket, {
-            type: "subscribed",
-            orderId: String(msg.orderId),
-            ts: Date.now()
-          });
-          return;
-        }
-        if (msg?.action === "unsubscribe_order" && msg.orderId) {
-          client.orderIds.delete(String(msg.orderId));
-          safeWsSend(socket, {
-            type: "unsubscribed",
-            orderId: String(msg.orderId),
-            ts: Date.now()
-          });
-          return;
-        }
-        if (msg?.action === "subscribe_all") {
-          client.orderIds.clear();
-          safeWsSend(socket, { type: "subscribed_all", ts: Date.now() });
-          return;
-        }
-        if (msg?.action === "ping") {
-          safeWsSend(socket, { type: "pong", ts: Date.now() });
-        }
-      } catch (_err) {
-        safeWsSend(socket, { type: "error", message: "invalid_message" });
-      }
-    });
-
-    socket.on("close", () => {
-      wsClients.delete(client);
-    });
-    socket.on("error", () => {
-      wsClients.delete(client);
-    });
   });
 }
 
@@ -3296,71 +3212,8 @@ function handleWechatPaymentCallback({ orderId, transactionId }) {
   };
 }
 
-function startOrderTimeoutSweeper() {
-  setInterval(() => {
-    runOrderTimeoutSweep();
-  }, 15 * 1000);
-}
-
-function startDispatchTimeoutReassignSweeper() {
-  setInterval(() => {
-    runDispatchTimeoutReassignSweep({
-      timeoutMinutes: DISPATCH_WAITING_TIMEOUT_MINUTES,
-      limit: 100,
-      trigger: "scheduler",
-      dryRun: false
-    });
-  }, DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS * 1000);
-}
-
-function startRefundReconcileSweeper() {
-  const intervalSeconds = Math.max(
-    60,
-    Number(process.env.REFUND_RECONCILE_INTERVAL_SECONDS || 300)
-  );
-  setInterval(() => {
-    runRefundReconcileSweep({
-      limit: 100,
-      minAgeMs: 30 * 1000,
-      trigger: "scheduler"
-    }).catch((err) => {
-      logError("refund.reconcile_scheduler_error", {
-        message: err?.message || "unknown_error"
-      });
-    });
-  }, intervalSeconds * 1000);
-}
-
-function startAfterSaleSlaSweeper() {
-  const intervalSeconds = Math.max(
-    300,
-    Number(process.env.AFTERSALE_SLA_SWEEP_INTERVAL_SECONDS || 600)
-  );
-  setInterval(() => {
-    runAfterSaleSlaSweep({
-      trigger: "scheduler",
-      limit: 500
-    }).catch((err) => {
-      logError("aftersale.sla_scheduler_error", {
-        message: err?.message || "unknown_error"
-      });
-    });
-  }, intervalSeconds * 1000);
-}
-
-function startOpsMonitorSweeper() {
-  const intervalSeconds = Math.max(
-    60,
-    Number(process.env.OPS_MONITOR_SWEEP_INTERVAL_SECONDS || 60)
-  );
-  setInterval(() => {
-    runOpsMonitorSweep({ trigger: "scheduler" }).catch((err) => {
-      logError("ops.monitor_scheduler_error", {
-        message: err?.message || "unknown_error"
-      });
-    });
-  }, intervalSeconds * 1000);
-}
+// 5 个 sweeper 启动函数已抽至 jobs/*.sweeper.js（M1 Round 3）
+// runFn 业务函数（runOrderTimeoutSweep 等）仍在本文件，M3-M5 重构对应领域时再迁出
 
 app.get("/health", (_req, res) => {
   const openApiSecurity = analyzeWechatOpenApiSecurityStatus();
@@ -6418,22 +6271,8 @@ app.post("/api/order/expire/run", (_req, res) => {
   });
 });
 
-app.use((err, req, res, _next) => {
-  const traceId = String(req?.traceId || "");
-  logError("http.unhandled_error", {
-    traceId,
-    method: req?.method,
-    path: req?.path,
-    message: err?.message || "unknown_error"
-  });
-  if (res.headersSent) {
-    return;
-  }
-  res.status(500).json({
-    code: "INTERNAL_ERROR",
-    message: "系统繁忙，请稍后重试"
-  });
-});
+// 全局 error handler 已抽至 middlewares/error-handler.js（M1 Round 3）
+app.use(errorHandler);
 
 const server = createServer(app);
 attachRealtimeServer(server);
@@ -6463,8 +6302,39 @@ server.listen(port, () => {
   }
 });
 
-startOrderTimeoutSweeper();
-startDispatchTimeoutReassignSweeper();
-startRefundReconcileSweeper();
-startAfterSaleSlaSweeper();
-startOpsMonitorSweeper();
+// 5 个 sweeper 启动（M1 Round 3：runFn 由 server.js 注入，sweeper 文件只管定时与错误处理）
+startOrderTimeoutSweeper({ runFn: runOrderTimeoutSweep });
+startDispatchReassignSweeper({
+  runFn: () =>
+    runDispatchTimeoutReassignSweep({
+      timeoutMinutes: DISPATCH_WAITING_TIMEOUT_MINUTES,
+      limit: 100,
+      trigger: "scheduler",
+      dryRun: false
+    }),
+  intervalMs: DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS * 1000
+});
+startRefundReconcileSweeper({
+  runFn: () =>
+    runRefundReconcileSweep({
+      limit: 100,
+      minAgeMs: 30 * 1000,
+      trigger: "scheduler"
+    }),
+  intervalMs:
+    Math.max(60, Number(process.env.REFUND_RECONCILE_INTERVAL_SECONDS || 300)) * 1000
+});
+startAfterSaleSlaSweeper({
+  runFn: () =>
+    runAfterSaleSlaSweep({
+      trigger: "scheduler",
+      limit: 500
+    }),
+  intervalMs:
+    Math.max(300, Number(process.env.AFTERSALE_SLA_SWEEP_INTERVAL_SECONDS || 600)) * 1000
+});
+startOpsMonitorSweeper({
+  runFn: () => runOpsMonitorSweep({ trigger: "scheduler" }),
+  intervalMs:
+    Math.max(60, Number(process.env.OPS_MONITOR_SWEEP_INTERVAL_SECONDS || 60)) * 1000
+});
