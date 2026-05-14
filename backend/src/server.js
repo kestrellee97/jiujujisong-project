@@ -52,7 +52,34 @@ import {
   markOpsAlertTriggered,
   recordHttpMetric,
   shouldSendOpsHealthAlert
-} from "./monitoring.js";
+} from "./utils/monitoring.js";
+import {
+  ADDRESS_BLOCKED_KEYWORDS,
+  AFTERSALE_PROCESS_SLA_HOURS,
+  AFTERSALE_REVIEW_SLA_HOURS,
+  AFTERSALE_SLA_ALERT_COOLDOWN_MINUTES,
+  DELIVERY_DELAY_COMPENSATION_COUPON_CODE,
+  DELIVERY_DELAY_COMPENSATION_THRESHOLD_MINUTES,
+  DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS,
+  DISPATCH_WAITING_TIMEOUT_MINUTES,
+  MAX_DELIVERY_DISTANCE_KM,
+  MEMBER_POINTS_PER_CNY,
+  OPS_MONITOR_5XX_THRESHOLD,
+  OPS_MONITOR_ALERT_COOLDOWN_MINUTES,
+  OPS_MONITOR_ERROR_RATE_THRESHOLD,
+  OPS_MONITOR_FORBIDDEN_THRESHOLD,
+  OPS_MONITOR_WINDOW_MINUTES,
+  ORDER_STATE_MACHINE_ALERT_ACTIONS,
+  RIDER_MAX_ACTIVE_ORDERS,
+  STOCK_DEDUCT_POLICY,
+  WAREHOUSE_BUSY_ORDER_THRESHOLD,
+  WAREHOUSE_SATURATED_ORDER_THRESHOLD,
+  WECHAT_OPEN_API_AES_KEY,
+  WECHAT_OPEN_API_AES_KEY_ID,
+  WECHAT_OPEN_API_PUBLIC_KEY_PATH,
+  WECHAT_OPEN_API_PUBLIC_KEY_PEM,
+  WECHAT_OPEN_API_RSA_KEY_ID
+} from "./config/constants.js";
 import {
   claimCouponForUser,
   consumeCouponForOrder,
@@ -108,6 +135,17 @@ import {
   upsertSkuRule,
   upsertSpu
 } from "./product-center.js";
+import {
+  buildShopHome,
+  deleteUserAddress,
+  enrichCartForShop,
+  getShopProduct,
+  listShopCategories,
+  listShopProducts,
+  listUserAddresses,
+  setDefaultUserAddress,
+  upsertUserAddress
+} from "./c-end-shop.js";
 import {
   addUserCartItem,
   clearUserCart,
@@ -177,31 +215,7 @@ if (process.getMaxListeners() < 64) {
 
 const app = express();
 const port = process.env.PORT || 3100;
-const MAX_DELIVERY_DISTANCE_KM = 10;
-const MEMBER_POINTS_PER_CNY = Math.max(0, Number(process.env.MEMBER_POINTS_PER_CNY || 1));
-const DELIVERY_DELAY_COMPENSATION_COUPON_CODE = String(
-  process.env.DELIVERY_DELAY_COMPENSATION_COUPON_CODE || "DELAY8"
-)
-  .trim()
-  .toUpperCase();
-const DELIVERY_DELAY_COMPENSATION_THRESHOLD_MINUTES = Math.max(
-  0,
-  Number(process.env.DELIVERY_DELAY_COMPENSATION_THRESHOLD_MINUTES || 20)
-);
-const WAREHOUSE_BUSY_ORDER_THRESHOLD = Math.max(
-  5,
-  Number(process.env.WAREHOUSE_BUSY_ORDER_THRESHOLD || 20)
-);
-const WAREHOUSE_SATURATED_ORDER_THRESHOLD = Math.max(
-  WAREHOUSE_BUSY_ORDER_THRESHOLD + 1,
-  Number(process.env.WAREHOUSE_SATURATED_ORDER_THRESHOLD || 35)
-);
-const ADDRESS_BLOCKED_KEYWORDS = String(
-  process.env.ADDRESS_BLOCKED_KEYWORDS || "学校,中学,小学,幼儿园"
-)
-  .split(",")
-  .map((item) => String(item || "").trim())
-  .filter(Boolean);
+// 业务常量已抽至 config/constants.js（M1 Round 1）
 const EXCLUSIVE_COUPON_DEFS = {
   SILVER5: {
     name: "白银会员立减券",
@@ -224,23 +238,7 @@ const EXCLUSIVE_COUPON_DEFS = {
     minSpendAmount: 49
   }
 };
-const STOCK_DEDUCT_POLICY = ["CREATE", "PAY"].includes(
-  String(process.env.ORDER_STOCK_DEDUCT_POLICY || "CREATE").toUpperCase()
-)
-  ? String(process.env.ORDER_STOCK_DEDUCT_POLICY || "CREATE").toUpperCase()
-  : "CREATE";
-const RIDER_MAX_ACTIVE_ORDERS = Math.max(
-  1,
-  Number(process.env.RIDER_MAX_ACTIVE_ORDERS || 3)
-);
-const DISPATCH_WAITING_TIMEOUT_MINUTES = Math.max(
-  1,
-  Number(process.env.DISPATCH_WAITING_TIMEOUT_MINUTES || 3)
-);
-const DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS = Math.max(
-  30,
-  Number(process.env.DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS || 60)
-);
+// STOCK_DEDUCT_POLICY / RIDER_MAX_ACTIVE_ORDERS / DISPATCH_* 已抽至 config/constants.js
 const riders = [
   { riderId: "rider_001", riderName: "张三", phone: "13800000001", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS },
   { riderId: "rider_002", riderName: "李四", phone: "13800000002", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS },
@@ -248,38 +246,7 @@ const riders = [
 ];
 const wsClients = new Set();
 const inFlightRefundRequests = new Set();
-const AFTERSALE_REVIEW_SLA_HOURS = Math.max(
-  1,
-  Number(process.env.AFTERSALE_REVIEW_SLA_HOURS || 24)
-);
-const AFTERSALE_PROCESS_SLA_HOURS = Math.max(
-  1,
-  Number(process.env.AFTERSALE_PROCESS_SLA_HOURS || 48)
-);
-const AFTERSALE_SLA_ALERT_COOLDOWN_MINUTES = Math.max(
-  10,
-  Number(process.env.AFTERSALE_SLA_ALERT_COOLDOWN_MINUTES || 240)
-);
-const OPS_MONITOR_WINDOW_MINUTES = Math.max(
-  1,
-  Number(process.env.OPS_MONITOR_WINDOW_MINUTES || 5)
-);
-const OPS_MONITOR_ERROR_RATE_THRESHOLD = Math.max(
-  0.01,
-  Number(process.env.OPS_MONITOR_ERROR_RATE_THRESHOLD || 0.1)
-);
-const OPS_MONITOR_FORBIDDEN_THRESHOLD = Math.max(
-  1,
-  Number(process.env.OPS_MONITOR_FORBIDDEN_THRESHOLD || 30)
-);
-const OPS_MONITOR_5XX_THRESHOLD = Math.max(
-  1,
-  Number(process.env.OPS_MONITOR_5XX_THRESHOLD || 10)
-);
-const OPS_MONITOR_ALERT_COOLDOWN_MINUTES = Math.max(
-  1,
-  Number(process.env.OPS_MONITOR_ALERT_COOLDOWN_MINUTES || 10)
-);
+// AFTERSALE_* / OPS_MONITOR_* 已抽至 config/constants.js
 const ORDER_STATE_MACHINE_DEFAULT = {
   version: "2026-04-22.v1",
   states: ["PENDING_PAYMENT", "PAID", "FULFILLING", "COMPLETED", "CANCELLED"],
@@ -299,17 +266,7 @@ const ORDER_STATE_MACHINE_CRITICAL_TRANSITIONS = [
   { from: "PAID", to: "FULFILLING", event: "FULFILL_START", scene: "接单/开始履约/配送阶段推进" },
   { from: "FULFILLING", to: "COMPLETED", event: "FULFILL_COMPLETE", scene: "配送完成/履约完成" }
 ];
-const ORDER_STATE_MACHINE_ALERT_ACTIONS = [
-  "ORDER_STATE_MACHINE_PREVIEW",
-  "ORDER_STATE_MACHINE_UPDATE"
-];
-const WECHAT_OPEN_API_AES_KEY_ID = String(process.env.WECHAT_OPEN_API_AES_KEY_ID || "").trim();
-const WECHAT_OPEN_API_AES_KEY = String(process.env.WECHAT_OPEN_API_AES_KEY || "").trim();
-const WECHAT_OPEN_API_RSA_KEY_ID = String(process.env.WECHAT_OPEN_API_RSA_KEY_ID || "").trim();
-const WECHAT_OPEN_API_PUBLIC_KEY_PATH = String(
-  process.env.WECHAT_OPEN_API_PUBLIC_KEY_PATH || "./secrets/wechat_open_api_public_key.pem"
-).trim();
-const WECHAT_OPEN_API_PUBLIC_KEY_PEM = String(process.env.WECHAT_OPEN_API_PUBLIC_KEY_PEM || "").trim();
+// ORDER_STATE_MACHINE_ALERT_ACTIONS / WECHAT_OPEN_API_* 已抽至 config/constants.js
 
 function normalizeOrderStateToken(value = "") {
   return String(value || "")
@@ -4369,6 +4326,74 @@ app.post("/api/dispatch/match", async (req, res) => {
   return res.json(decision);
 });
 
+app.get("/api/shop/home", async (req, res) => {
+  const position = parseLatLng(req.query);
+  if (!position) {
+    return res.status(400).json({ code: "INVALID_LBS", message: "lat/lng 参数无效" });
+  }
+  const decision = await buildDispatchDecision(position.lat, position.lng);
+  if (!decision?.serviceable || !decision?.warehouse?.id) {
+    return res.json({
+      ...buildShopHome({ serviceable: false }),
+      ...decision
+    });
+  }
+  return res.json({
+    ...buildShopHome({
+      serviceable: true,
+      warehouseId: decision.warehouse.id,
+      warehouse: decision.warehouse
+    }),
+    warehouseSwitched: false
+  });
+});
+
+app.get("/api/shop/categories", (_req, res) => {
+  const categories = listShopCategories();
+  return res.json({
+    ok: true,
+    count: categories.length,
+    categories
+  });
+});
+
+app.get("/api/shop/products", (req, res) => {
+  const warehouseId = String(req.query.warehouseId || "").trim();
+  if (!warehouseId) {
+    return res.status(400).json({ code: "MISSING_WAREHOUSE_ID", message: "缺少 warehouseId" });
+  }
+  const items = listShopProducts({
+    warehouseId,
+    categoryId: req.query.categoryId,
+    keyword: req.query.keyword,
+    includeOffShelf: String(req.query.includeOffShelf || "") === "1",
+    limit: req.query.limit
+  });
+  return res.json({
+    ok: true,
+    warehouseId,
+    count: items.length,
+    items
+  });
+});
+
+app.get("/api/shop/product/:skuId", (req, res) => {
+  const warehouseId = String(req.query.warehouseId || "").trim();
+  const skuId = String(req.params.skuId || "").trim();
+  if (!warehouseId || !skuId) {
+    return res.status(400).json({ code: "INVALID_PRODUCT_QUERY", message: "warehouseId、skuId 必填" });
+  }
+  const goods = getShopProduct({ warehouseId, skuId });
+  if (!goods) {
+    return res.status(404).json({ code: "PRODUCT_NOT_FOUND", message: "商品不存在或已下架" });
+  }
+  return res.json({
+    ok: true,
+    warehouseId,
+    goods
+  });
+});
+
 app.post("/api/address/check", async (req, res) => {
   const position = parseLatLng(req.body);
   if (!position) {
@@ -4391,6 +4416,45 @@ app.post("/api/address/reverse", async (req, res) => {
   }
 
   return res.json({ ok: true, ...reverse });
+});
+
+app.get("/api/address/list", (req, res) => {
+  const actor = resolveActor(req);
+  const addresses = listUserAddresses(actor.operator);
+  return res.json({
+    ok: true,
+    count: addresses.length,
+    addresses
+  });
+});
+
+app.post("/api/address/upsert", (req, res) => {
+  const actor = resolveActor(req);
+  const result = upsertUserAddress(actor.operator, req.body || {});
+  if (!result.ok) {
+    return res.status(400).json({
+      code: result.code,
+      message: result.message
+    });
+  }
+  return res.json(result);
+});
+
+app.post("/api/address/default", (req, res) => {
+  const actor = resolveActor(req);
+  const result = setDefaultUserAddress(actor.operator, req.body?.addressId || req.body?.id);
+  if (!result.ok) {
+    return res.status(404).json({
+      code: result.code,
+      message: result.message
+    });
+  }
+  return res.json(result);
+});
+
+app.post("/api/address/delete", (req, res) => {
+  const actor = resolveActor(req);
+  return res.json(deleteUserAddress(actor.operator, req.body?.addressId || req.body?.id));
 });
 
 app.get("/api/catalog", (req, res) => {
@@ -4496,7 +4560,9 @@ app.get("/api/cart", (req, res) => {
   const cart = getUserCart(actor.operator);
   return res.json({
     ok: true,
-    cart
+    cart: enrichCartForShop(cart, {
+      warehouseId: req.query.warehouseId
+    })
   });
 });
 
@@ -4524,7 +4590,12 @@ app.post("/api/cart/item", (req, res) => {
       message: result.message
     });
   }
-  return res.json(result);
+  return res.json({
+    ...result,
+    cart: enrichCartForShop(result.cart, {
+      warehouseId: req.body?.warehouseId
+    })
+  });
 });
 
 app.post("/api/cart/item/update", (req, res) => {
@@ -4536,7 +4607,12 @@ app.post("/api/cart/item/update", (req, res) => {
       message: result.message
     });
   }
-  return res.json(result);
+  return res.json({
+    ...result,
+    cart: enrichCartForShop(result.cart, {
+      warehouseId: req.body?.warehouseId
+    })
+  });
 });
 
 app.post("/api/cart/item/remove", (req, res) => {
@@ -4548,7 +4624,12 @@ app.post("/api/cart/item/remove", (req, res) => {
       message: result.message
     });
   }
-  return res.json(result);
+  return res.json({
+    ...result,
+    cart: enrichCartForShop(result.cart, {
+      warehouseId: req.body?.warehouseId
+    })
+  });
 });
 
 app.post("/api/cart/clear", (req, res) => {
@@ -4560,7 +4641,12 @@ app.post("/api/cart/clear", (req, res) => {
       message: result.message
     });
   }
-  return res.json(result);
+  return res.json({
+    ...result,
+    cart: enrichCartForShop(result.cart, {
+      warehouseId: req.body?.warehouseId
+    })
+  });
 });
 
 app.get("/api/ops/order-state-machine", requireRoles(["ops", "admin"]), (_req, res) => {

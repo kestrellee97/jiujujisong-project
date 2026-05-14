@@ -1,3 +1,6 @@
+// 移自 src/monitoring.js（M1 Round 1）
+// 原文逐字保留，未做任何业务行为修改
+
 const MAX_REQUEST_EVENTS = 5000;
 
 const requestEvents = [];
@@ -97,4 +100,3 @@ export function canTriggerOpsAlert({ cooldownMs = 10 * 60 * 1000 } = {}) {
 export function markOpsAlertTriggered() {
   lastOpsAlertAt = now();
 }
-
