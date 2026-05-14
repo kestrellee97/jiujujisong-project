@@ -5,11 +5,25 @@
   "scripts": {
     "dev": "node src/bootstrap.js",
     "smoke": "node scripts/smoke-keyflows.mjs",
-    "regression": "node scripts/e2e-regression.mjs"
+    "regression": "node scripts/e2e-regression.mjs",
+    "contract": "node scripts/contract-test.mjs",
+    "contract:c-end": "node scripts/c-end-api-contract.mjs",
+    "regression:state-machine": "node scripts/order-state-machine-regression.mjs",
+    "regression:fulfillment": "node scripts/order-fulfillment-regression.mjs",
+    "regression:aftersale": "node scripts/aftersale-progress-regression.mjs",
+    "regression:rider": "node scripts/rider-location-regression.mjs",
+    "regression:permission": "node scripts/permission-policy-regression.mjs",
+    "test:all": "npm run contract && npm run smoke && npm run regression && npm run contract:c-end && npm run regression:state-machine && npm run regression:fulfillment && npm run regression:aftersale && npm run regression:rider && npm run regression:permission",
+    "lint:layers": "node scripts/lint-layers.mjs",
+    "lint:baseline:init": "node scripts/lint-layers.mjs --init",
+    "lint:layers:report": "node scripts/lint-layers.mjs --report"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.19.2",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0"
   }
 }
