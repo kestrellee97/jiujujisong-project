@@ -13,3 +13,6 @@ miniprogram/node_modules
 backend/data/*.db
 backend/data/smoke-*.db
 backend/data/regression-*.db
+
+# FUSE 挂载层"幽灵"文件（沙箱跨 fuse 操作 perl -i 等留下，不应进 git）
+**/.fuse_hidden*
