@@ -30,3 +30,11 @@ export function estimateDeliveryFee(distanceKm) {
   }
   return startFee + Math.ceil((distanceKm - 2) * 2);
 }
+
+// V2 重构 M2 Round A：从 server.js 抽出
+export function parseLatLng(body) {
+  const lat = Number(body?.lat);
+  const lng = Number(body?.lng);
+  const valid = Number.isFinite(lat) && Number.isFinite(lng);
+  return valid ? { lat, lng } : null;
+}

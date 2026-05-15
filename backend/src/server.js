@@ -1,12 +1,13 @@
 import { createServer } from "node:http";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve as resolvePath } from "node:path";
 import cors from "cors";
 import express from "express";
 import { catalogByWarehouse, warehouses } from "./data.js";
 import { reverseGeocode } from "./geocoder.js";
 import { isWithinServiceArea } from "./geo.js";
-import { estimateDeliveryFee, haversineKm } from "./lbs.js";
+import { estimateDeliveryFee, haversineKm, parseLatLng } from "./lbs.js";
+import { analyzeWechatOpenApiSecurityStatus } from "./utils/wechat-open-api-security.js";
+import { resolveActor, requireRoles } from "./middlewares/auth.js";
+import { registerRoutes } from "./routes/index.js";
 import {
   getWechatRefundMode,
   queryWechatRefundStatus,
@@ -592,74 +593,7 @@ function normalizeOrderStateMachineAlertRecord(log = {}) {
   };
 }
 
-function decodeBase64Safe(value = "") {
-  try {
-    const buf = Buffer.from(String(value || ""), "base64");
-    if (!buf || buf.length === 0) {
-      return { ok: false, bytes: 0 };
-    }
-    return { ok: true, bytes: buf.length };
-  } catch (_err) {
-    return { ok: false, bytes: 0 };
-  }
-}
-
-function analyzeWechatOpenApiSecurityStatus() {
-  const aesDecoded = decodeBase64Safe(WECHAT_OPEN_API_AES_KEY);
-  const aesPatternOk = /^[A-Za-z0-9+/=]+$/.test(WECHAT_OPEN_API_AES_KEY);
-  const aesLengthOk = WECHAT_OPEN_API_AES_KEY.length === 44 && aesDecoded.bytes === 32;
-
-  const resolvedPemPath = resolvePath(process.cwd(), WECHAT_OPEN_API_PUBLIC_KEY_PATH || "");
-  const pemFromEnv = WECHAT_OPEN_API_PUBLIC_KEY_PEM;
-  const pemExists = existsSync(resolvedPemPath);
-  let pemText = pemFromEnv;
-  if (!pemText && pemExists) {
-    try {
-      pemText = String(readFileSync(resolvedPemPath, "utf8") || "");
-    } catch (_err) {
-      pemText = "";
-    }
-  }
-  // Support PEM passed as escaped one-line env var, e.g. "-----BEGIN...-----\n....\n-----END...-----"
-  const normalizedPemText = String(pemText || "")
-    .replace(/\\r\\n/g, "\n")
-    .replace(/\\n/g, "\n")
-    .replace(/\\r/g, "\n")
-    .trim();
-  const pemHasBegin = normalizedPemText.includes("-----BEGIN PUBLIC KEY-----");
-  const pemHasEnd = normalizedPemText.includes("-----END PUBLIC KEY-----");
-  const pemBody = normalizedPemText
-    .replace("-----BEGIN PUBLIC KEY-----", "")
-    .replace("-----END PUBLIC KEY-----", "")
-    .replace(/\s+/g, "");
-  const pemBodyPatternOk = pemBody.length > 0 && /^[A-Za-z0-9+/=]+$/.test(pemBody);
-  const pemValid = pemHasBegin && pemHasEnd && pemBodyPatternOk;
-
-  return {
-    provider: "WECHAT_OPEN_API_SECURITY",
-    aes256: {
-      keyIdConfigured: WECHAT_OPEN_API_AES_KEY_ID.length > 0,
-      configured: WECHAT_OPEN_API_AES_KEY.length > 0,
-      patternOk: aesPatternOk,
-      base64Decoded: aesDecoded.ok,
-      decodedBytes: aesDecoded.bytes,
-      lengthOk: aesLengthOk
-    },
-    rsaPublicKey: {
-      keyIdConfigured: WECHAT_OPEN_API_RSA_KEY_ID.length > 0,
-      pathConfigured: WECHAT_OPEN_API_PUBLIC_KEY_PATH.length > 0,
-      providedBy: pemFromEnv ? "env" : "file",
-      path: WECHAT_OPEN_API_PUBLIC_KEY_PATH,
-      fileExists: pemExists,
-      pemValid
-    },
-    ready:
-      WECHAT_OPEN_API_AES_KEY_ID.length > 0 &&
-      WECHAT_OPEN_API_RSA_KEY_ID.length > 0 &&
-      aesLengthOk &&
-      pemValid
-  };
-}
+// decodeBase64Safe + analyzeWechatOpenApiSecurityStatus 已抽至 utils/wechat-open-api-security.js（M2 Round A）
 
 function getAllowedNextStates(fromStatus = "") {
   const normalizedFrom = normalizeOrderStateToken(fromStatus);
@@ -730,36 +664,7 @@ app.use(
 // trace 中间件已抽至 middlewares/trace.js（M1 Round 3）
 app.use(createTraceMiddleware({ resolveActor }));
 
-function resolveActor(req) {
-  const role = String(req.headers["x-role"] || "customer")
-    .trim()
-    .toLowerCase();
-  const operator = String(req.headers["x-operator"] || role || "customer").trim();
-  return { role, operator };
-}
-
-function requireRoles(allowedRoles) {
-  const allowed = new Set((allowedRoles || []).map((r) => String(r).toLowerCase()));
-  return (req, res, next) => {
-    const actor = resolveActor(req);
-    req.actor = actor;
-    if (allowed.size > 0 && !allowed.has(actor.role)) {
-      appendAuditLog({
-        operator: actor.operator,
-        role: actor.role,
-        action: `AUTH_DENIED:${req.method} ${req.path}`,
-        result: "DENIED",
-        message: `role ${actor.role} not allowed`,
-        meta: { path: req.path, method: req.method, allowedRoles: Array.from(allowed) }
-      });
-      return res.status(403).json({
-        code: "FORBIDDEN",
-        message: "当前角色无权限执行该操作"
-      });
-    }
-    return next();
-  };
-}
+// resolveActor + requireRoles 已抽至 middlewares/auth.js（M2 Round A）
 
 function normalizeScopeType(value) {
   const normalized = String(value || "ALL")
@@ -1167,12 +1072,7 @@ function broadcastOrderUpdate(order, reason = "order_update") {
   });
 }
 
-function parseLatLng(body) {
-  const lat = Number(body?.lat);
-  const lng = Number(body?.lng);
-  const valid = Number.isFinite(lat) && Number.isFinite(lng);
-  return valid ? { lat, lng } : null;
-}
+// parseLatLng 已抽至 lbs.js（M2 Round A）
 
 function normalizeItems(items) {
   if (!Array.isArray(items) || items.length === 0) {
@@ -6270,6 +6170,9 @@ app.post("/api/order/expire/run", (_req, res) => {
     count: expired.length
   });
 });
+
+// V2 重构 M2 Round A：注册 18 个 domain router（M2 Round B/C 起逐步填实，目前 5 个已迁、其余空骨架）
+registerRoutes(app);
 
 // 全局 error handler 已抽至 middlewares/error-handler.js（M1 Round 3）
 app.use(errorHandler);
