@@ -1,6 +1,10 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+// V2 重构 M3 Round B.1：trade 域 service
+// 来源：原 src/trade-center.js（88 行 → 逐字搬迁，仅改 import 路径与位置）
 
-const tradesByTradeNo = new Map(loadStateEntries("trade_orders"));
+import { createTradeRepository } from "../../repositories/trade-repository.js";
+
+const { tradesByTradeNo, persist: persistTradeStores } = createTradeRepository();
+persistTradeStores();
 
 let persistTimer = null;
 
@@ -14,9 +18,7 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      trade_orders: Array.from(tradesByTradeNo.entries())
-    });
+    persistTradeStores();
   }, 120);
 }
 
@@ -85,7 +87,5 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    trade_orders: Array.from(tradesByTradeNo.entries())
-  });
+  persistTradeStores();
 });

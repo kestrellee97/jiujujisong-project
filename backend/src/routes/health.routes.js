@@ -6,7 +6,7 @@ import { analyzeWechatOpenApiSecurityStatus } from "../utils/wechat-open-api-sec
 import { getStateStoreMeta } from "../utils/storage-meta.js";
 import { getRiskPolicyConfig } from "../risk-control.js";
 import { getNewUserGiftConfig } from "../marketing.js";
-import { getWechatRefundMode } from "../payment.js";
+import { getWechatRefundMode } from "../services/payment/payment.service.js";
 import {
   RIDER_MAX_ACTIVE_ORDERS,
   DISPATCH_WAITING_TIMEOUT_MINUTES,

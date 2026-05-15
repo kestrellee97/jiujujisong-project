@@ -23,7 +23,7 @@ import {
   verifyRefundCallbackSignature,
   verifyWechatPaySerial,
   verifyWechatPayV3Signature
-} from "./payment.js";
+} from "./services/payment/payment.service.js";
 import {
   sendAfterSaleSlaAlert,
   sendOpsHealthAlert,
@@ -166,7 +166,7 @@ import {
   recordPaymentLedger,
   recordRefundLedger
 } from "./finance.js";
-import { createTradeRecord, getTradeRecord, listTradeRecords } from "./trade-center.js";
+import { createTradeRecord, getTradeRecord, listTradeRecords } from "./services/trade/trade.service.js";
 import {
   acceptDispatch,
   appendRefundReconcileRun,
