@@ -6,10 +6,13 @@
 //   - selectStmt / upsertStmt 改为函数内 lazy prepare，避免 state_kv 表尚未创建时 prepare 报错
 
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+// V2 重构 M2 Round B 修：DB_PATH 抽至 utils/storage-meta.js（routes/health 需直接读 dbPath，
+// 走 utils 才不违反"routes 不可 import repositories"的跨层规则）
+import { getDbPath } from "../utils/storage-meta.js";
 
-const DB_PATH = process.env.MALL_DB_PATH || join(process.cwd(), "data", "mall.db");
+const DB_PATH = getDbPath();
 mkdirSync(dirname(DB_PATH), { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
@@ -52,11 +55,7 @@ export function saveStateSnapshot(snapshot) {
   }
 }
 
-export function getStateStoreMeta() {
-  return {
-    dbPath: DB_PATH
-  };
-}
+// getStateStoreMeta 已移至 utils/storage-meta.js（M2 Round B 修）
 
 export function getStateDb() {
   return db;

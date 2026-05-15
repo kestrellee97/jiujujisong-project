@@ -20,7 +20,6 @@ import {
   verifyWechatPaySerial,
   verifyWechatPayV3Signature
 } from "./payment.js";
-import { getStateStoreMeta } from "./repositories/state-store.js";
 import {
   sendAfterSaleSlaAlert,
   sendOpsHealthAlert,
@@ -3115,40 +3114,7 @@ function handleWechatPaymentCallback({ orderId, transactionId }) {
 // 5 个 sweeper 启动函数已抽至 jobs/*.sweeper.js（M1 Round 3）
 // runFn 业务函数（runOrderTimeoutSweep 等）仍在本文件，M3-M5 重构对应领域时再迁出
 
-app.get("/health", (_req, res) => {
-  const openApiSecurity = analyzeWechatOpenApiSecurityStatus();
-  res.json({
-    ok: true,
-    service: "wechat-liquor-backend",
-    realtime: { wsPath: "/ws" },
-    storage: getStateStoreMeta(),
-    dispatch: {
-      riderMaxActiveOrders: RIDER_MAX_ACTIVE_ORDERS,
-      waitingTimeoutMinutes: DISPATCH_WAITING_TIMEOUT_MINUTES,
-      autoReassignIntervalSeconds: DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS
-    },
-    risk: {
-      config: getRiskPolicyConfig()
-    },
-    marketing: {
-      newUserGift: getNewUserGiftConfig()
-    },
-    refund: {
-      mode: getWechatRefundMode()
-    },
-    wechatOpenApiSecurity: {
-      ready: Boolean(openApiSecurity.ready),
-      checks: {
-        aesKeyIdConfigured: Boolean(openApiSecurity?.aes256?.keyIdConfigured),
-        aesKeyConfigured: Boolean(openApiSecurity?.aes256?.configured),
-        aesLengthOk: Boolean(openApiSecurity?.aes256?.lengthOk),
-        rsaKeyIdConfigured: Boolean(openApiSecurity?.rsaPublicKey?.keyIdConfigured),
-        rsaPemValid: Boolean(openApiSecurity?.rsaPublicKey?.pemValid),
-        rsaPemSource: String(openApiSecurity?.rsaPublicKey?.providedBy || "unknown")
-      }
-    }
-  });
-});
+// /health 路由已迁至 routes/health.routes.js（M2 Round B）
 
 app.get("/api/ops/wechat-open/security/status", requireRoles(["admin"]), (req, res) => {
   const actor = req.actor || resolveActor(req);
@@ -3167,17 +3133,7 @@ app.get("/api/ops/wechat-open/security/status", requireRoles(["admin"]), (req, r
   });
 });
 
-app.get("/api/meta/permissions", (req, res) => {
-  const actor = resolveActor(req);
-  const snapshot = resolvePermissionSnapshot({
-    role: actor.role,
-    operator: actor.operator
-  });
-  return res.json({
-    ok: true,
-    ...snapshot
-  });
-});
+// /api/meta/permissions 已迁至 routes/meta.routes.js（M2 Round B）
 
 app.get("/api/ops/permissions/policy", requireRoles(["admin"]), (req, res) => {
   const actor = req.actor || resolveActor(req);
@@ -4101,51 +4057,8 @@ app.get("/api/shop/home", async (req, res) => {
   });
 });
 
-app.get("/api/shop/categories", (_req, res) => {
-  const categories = listShopCategories();
-  return res.json({
-    ok: true,
-    count: categories.length,
-    categories
-  });
-});
-
-app.get("/api/shop/products", (req, res) => {
-  const warehouseId = String(req.query.warehouseId || "").trim();
-  if (!warehouseId) {
-    return res.status(400).json({ code: "MISSING_WAREHOUSE_ID", message: "缺少 warehouseId" });
-  }
-  const items = listShopProducts({
-    warehouseId,
-    categoryId: req.query.categoryId,
-    keyword: req.query.keyword,
-    includeOffShelf: String(req.query.includeOffShelf || "") === "1",
-    limit: req.query.limit
-  });
-  return res.json({
-    ok: true,
-    warehouseId,
-    count: items.length,
-    items
-  });
-});
-
-app.get("/api/shop/product/:skuId", (req, res) => {
-  const warehouseId = String(req.query.warehouseId || "").trim();
-  const skuId = String(req.params.skuId || "").trim();
-  if (!warehouseId || !skuId) {
-    return res.status(400).json({ code: "INVALID_PRODUCT_QUERY", message: "warehouseId、skuId 必填" });
-  }
-  const goods = getShopProduct({ warehouseId, skuId });
-  if (!goods) {
-    return res.status(404).json({ code: "PRODUCT_NOT_FOUND", message: "商品不存在或已下架" });
-  }
-  return res.json({
-    ok: true,
-    warehouseId,
-    goods
-  });
-});
+// /api/shop/categories、/api/shop/products、/api/shop/product/:skuId 已迁至 routes/shop.routes.js（M2 Round B）
+// /api/shop/home 仍在 server.js（依赖 buildDispatchDecision，M4 dispatch 域抽离时一并迁移）
 
 app.post("/api/address/check", async (req, res) => {
   const position = parseLatLng(req.body);
