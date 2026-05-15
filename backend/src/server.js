@@ -7,7 +7,11 @@ import { isWithinServiceArea } from "./geo.js";
 import { estimateDeliveryFee, haversineKm, parseLatLng } from "./lbs.js";
 import { analyzeWechatOpenApiSecurityStatus } from "./utils/wechat-open-api-security.js";
 import { resolveActor, requireRoles } from "./middlewares/auth.js";
+import { runWithIdempotency } from "./middlewares/idempotency-wrapper.js";
 import { registerRoutes } from "./routes/index.js";
+// V2 重构 M3 Round A：presenter helper 抽出
+import { broadcastOrderUpdate, toOrderResponse } from "./services/order/presenter.js";
+import { toAfterSaleResponse } from "./services/aftersale/presenter.js";
 import {
   getWechatRefundMode,
   queryWechatRefundStatus,
@@ -1000,76 +1004,10 @@ function buildOpsDashboardOverview({
   };
 }
 
-async function runWithIdempotency(req, res, { scope, handler }) {
-  const idempotencyKey = String(req.headers["x-idempotency-key"] || "").trim();
-  if (!idempotencyKey) {
-    const direct = await handler({ enabled: false, key: "" });
-    return res.status(direct.statusCode || 200).json(direct.body || {});
-  }
-  const claim = claimIdempotency({
-    scope: String(scope || req.path),
-    key: idempotencyKey,
-    fingerprint: buildIdempotencyFingerprint({
-      method: req.method,
-      path: req.path,
-      body: req.body || {}
-    })
-  });
-  if (!claim.ok) {
-    return res.status(409).json({
-      code: claim.code,
-      message: claim.message
-    });
-  }
-  if (claim.replay) {
-    return res.status(claim.record.statusCode || 200).json({
-      ...(claim.record.response || {}),
-      idempotent: true,
-      replayed: true
-    });
-  }
-
-  try {
-    const out = await handler({ enabled: true, key: idempotencyKey });
-    const statusCode = Number(out?.statusCode || 200);
-    const body = out?.body || {};
-    completeIdempotency({
-      claimKey: claim.claimKey,
-      statusCode,
-      response: body
-    });
-    return res.status(statusCode).json({
-      ...body,
-      idempotent: false
-    });
-  } catch (err) {
-    releaseIdempotency({ claimKey: claim.claimKey });
-    logError("idempotency.handler_error", {
-      traceId: String(req.traceId || ""),
-      scope: String(scope || req.path),
-      message: err?.message || "unknown_error"
-    });
-    return res.status(500).json({
-      code: "INTERNAL_ERROR",
-      message: "系统繁忙，请稍后重试"
-    });
-  }
-}
+// runWithIdempotency 已迁至 middlewares/idempotency-wrapper.js（M3 Round A）
 
 // safeWsSend / attachRealtimeServer 已迁至 realtime/ws-server.js（M1 Round 3）
-// broadcastOrderUpdate 留在 server.js（依赖 toOrderResponse），用 broadcastToOrderSubscribers 路由消息
-function broadcastOrderUpdate(order, reason = "order_update") {
-  const orderId = String(order?.orderId || "");
-  if (!orderId) {
-    return;
-  }
-  broadcastToOrderSubscribers(orderId, {
-    type: "order_update",
-    reason,
-    order: toOrderResponse(order),
-    ts: Date.now()
-  });
-}
+// broadcastOrderUpdate + toOrderResponse 已迁至 services/order/presenter.js（M3 Round A）
 
 // parseLatLng 已抽至 lbs.js（M2 Round A）
 
@@ -1787,123 +1725,7 @@ async function validateAndPriceOrder({
   };
 }
 
-function toOrderResponse(order) {
-  const deliveryMeta = computeDeliveryProgress(order);
-  return {
-    orderId: order.orderId,
-    status: order.status,
-    createdAt: order.createdAt,
-    payExpireAt: order.payExpireAt,
-    paidAt: order.paidAt,
-    fulfillingAt: order.fulfillingAt,
-    completedAt: order.completedAt,
-    cancelledAt: order.cancelledAt,
-    cancelReason: order.cancelReason,
-    stockRestored: order.stockRestored,
-    stockDeductPolicy: order.stockDeductPolicy,
-    stockDeducted: order.stockDeducted,
-    dispatchStatus: order.dispatchStatus,
-    dispatchQueuedAt: order.dispatchQueuedAt,
-    dispatchAcceptedAt: order.dispatchAcceptedAt,
-    dispatchReassignedAt: order.dispatchReassignedAt,
-    dispatchReassignReason: order.dispatchReassignReason,
-    riderId: order.riderId,
-    riderName: order.riderName,
-    deliveryStage: order.deliveryStage,
-    pickingAt: order.pickingAt,
-    deliveringAt: order.deliveringAt,
-    deliveredAt: order.deliveredAt,
-    riderLastLocation: order.riderLastLocation,
-    remainingDistanceKm: deliveryMeta.remainingDistanceKm,
-    dynamicEtaMinutes: deliveryMeta.dynamicEtaMinutes,
-    position: order.position,
-    warehouseId: order.warehouseId,
-    parentTradeNo: String(order.parentTradeNo || ""),
-    splitIndex: Number(order.splitIndex || 0),
-    customerId: order.customerId,
-    memberLevel: String(order.memberLevel || ""),
-    dispatchPriority: Number(order.dispatchPriority || 0),
-    dispatchPriorityReason: String(order.dispatchPriorityReason || ""),
-    selectedAddressText: order.selectedAddressText,
-    memberRewardIssued: Boolean(order.memberRewardIssued),
-    memberRewardIssuedAt: Number(order.memberRewardIssuedAt || 0) || null,
-    memberRewardPoints: Number(order.memberRewardPoints || 0),
-    memberRewardUserId: String(order.memberRewardUserId || ""),
-    summary: order.summary,
-    items: order.items
-  };
-}
-
-function toAfterSaleResponse(ticket) {
-  return {
-    afterSaleId: ticket.afterSaleId,
-    orderId: ticket.orderId,
-    type: ticket.type,
-    status: ticket.status,
-    reason: ticket.reason,
-    description: ticket.description,
-    requestedAmount: ticket.requestedAmount,
-    approvedAmount: ticket.approvedAmount,
-    refundStatus: ticket.refundStatus,
-    reverseStatus: ticket.reverseStatus,
-    resendStatus: ticket.resendStatus,
-    logisticsNo: ticket.logisticsNo,
-    reverseWaybillNo: ticket.reverseWaybillNo,
-    refundDoneAt: ticket.refundDoneAt,
-    reversePickedAt: ticket.reversePickedAt,
-    reverseReceivedAt: ticket.reverseReceivedAt,
-    reverseRestockedAt: ticket.reverseRestockedAt,
-    resendShippedAt: ticket.resendShippedAt,
-    resendDeliveredAt: ticket.resendDeliveredAt,
-    refundId: ticket.refundId,
-    refundRequestedAmount: ticket.refundRequestedAmount,
-    refundRequestedAt: ticket.refundRequestedAt,
-    refundFailReason: ticket.refundFailReason,
-    channelRefundNo: ticket.channelRefundNo,
-    refundLastProbeAt: ticket.refundLastProbeAt,
-    refundProviderStatus: ticket.refundProviderStatus,
-    refundProviderMessage: ticket.refundProviderMessage,
-    reviewRemark: ticket.reviewRemark,
-    completeRemark: ticket.completeRemark,
-    applicant: ticket.applicant,
-    reviewer: ticket.reviewer,
-    operator: ticket.operator,
-    createdAt: ticket.createdAt,
-    updatedAt: ticket.updatedAt,
-    logs: Array.isArray(ticket.logs) ? ticket.logs : []
-  };
-}
-
-function computeDeliveryProgress(order) {
-  const riderLoc = order?.riderLastLocation;
-  const userLoc = order?.position;
-  if (
-    !riderLoc ||
-    !userLoc ||
-    !Number.isFinite(Number(riderLoc.lat)) ||
-    !Number.isFinite(Number(riderLoc.lng)) ||
-    !Number.isFinite(Number(userLoc.lat)) ||
-    !Number.isFinite(Number(userLoc.lng))
-  ) {
-    return { remainingDistanceKm: null, dynamicEtaMinutes: null };
-  }
-
-  const remainingDistanceKm = haversineKm(
-    Number(riderLoc.lat),
-    Number(riderLoc.lng),
-    Number(userLoc.lat),
-    Number(userLoc.lng)
-  );
-  const speedKmh = Math.max(8, Number(riderLoc.speedKmh || 18));
-  const dynamicEtaMinutes =
-    order.deliveryStage === "DELIVERED"
-      ? 0
-      : Math.max(1, Math.ceil((remainingDistanceKm / speedKmh) * 60));
-  return {
-    remainingDistanceKm: Number(remainingDistanceKm.toFixed(2)),
-    dynamicEtaMinutes
-  };
-}
+// toOrderResponse + toAfterSaleResponse + computeDeliveryProgress 已迁至 services/{order,aftersale}/presenter.js（M3 Round A）
 
 function calculateMemberRewardPoints(order) {
   const amount = Number(order?.summary?.totalAmount || 0);
