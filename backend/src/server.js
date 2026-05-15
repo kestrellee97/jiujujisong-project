@@ -1085,17 +1085,7 @@ function normalizeItems(items) {
     .filter((line) => line.skuId && line.qty > 0);
 }
 
-function attachAvailableStock(warehouseId, rawItems) {
-  const enrichedCatalog = getWarehouseCatalogItems(warehouseId, {
-    includeOffShelf: true
-  });
-  const detailBySkuId = new Map(enrichedCatalog.map((item) => [item.skuId, item]));
-  return rawItems.map((item) => {
-    const availableStock = getAvailableStock(warehouseId, item.skuId, item.stock);
-    const detail = detailBySkuId.get(item.skuId) || {};
-    return { ...item, ...detail, availableStock };
-  });
-}
+// attachAvailableStock 已迁至 routes/catalog.routes.js（M2 Round C）
 
 async function findBestWarehouse(lat, lng) {
   const selection = await selectWarehouseByRules(lat, lng);
@@ -4070,156 +4060,11 @@ app.post("/api/address/check", async (req, res) => {
   return res.json(decision);
 });
 
-app.post("/api/address/reverse", async (req, res) => {
-  const position = parseLatLng(req.body);
-  if (!position) {
-    return res.status(400).json({ code: "INVALID_LBS", message: "lat/lng 参数无效" });
-  }
+// /api/address/reverse、/list、/upsert、/default、/delete 已迁至 routes/address.routes.js（M2 Round C）
+// /api/address/check 仍在 server.js（依赖 buildDispatchDecision，M4 dispatch 域抽离时一并迁移）
 
-  const reverse = await reverseGeocode(position.lat, position.lng);
-  if (!reverse) {
-    return res.status(502).json({ code: "REVERSE_GEOCODE_FAILED", message: "逆地理解析失败" });
-  }
-
-  return res.json({ ok: true, ...reverse });
-});
-
-app.get("/api/address/list", (req, res) => {
-  const actor = resolveActor(req);
-  const addresses = listUserAddresses(actor.operator);
-  return res.json({
-    ok: true,
-    count: addresses.length,
-    addresses
-  });
-});
-
-app.post("/api/address/upsert", (req, res) => {
-  const actor = resolveActor(req);
-  const result = upsertUserAddress(actor.operator, req.body || {});
-  if (!result.ok) {
-    return res.status(400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  return res.json(result);
-});
-
-app.post("/api/address/default", (req, res) => {
-  const actor = resolveActor(req);
-  const result = setDefaultUserAddress(actor.operator, req.body?.addressId || req.body?.id);
-  if (!result.ok) {
-    return res.status(404).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  return res.json(result);
-});
-
-app.post("/api/address/delete", (req, res) => {
-  const actor = resolveActor(req);
-  return res.json(deleteUserAddress(actor.operator, req.body?.addressId || req.body?.id));
-});
-
-app.get("/api/catalog", (req, res) => {
-  const warehouseId = String(req.query.warehouseId || "");
-  const includeOffShelf = String(req.query.includeOffShelf || "") === "1";
-  if (!warehouseId) {
-    return res.status(400).json({ code: "MISSING_WAREHOUSE_ID", message: "缺少 warehouseId" });
-  }
-
-  const items = catalogByWarehouse[warehouseId];
-  if (!items) {
-    return res.status(404).json({ code: "WAREHOUSE_NOT_FOUND", message: "仓库不存在" });
-  }
-  const mergedItems = attachAvailableStock(warehouseId, items).filter((item) =>
-    includeOffShelf ? true : String(item.status || "ON") === "ON"
-  );
-  return res.json({ warehouseId, items: mergedItems });
-});
-
-app.get("/api/catalog/spu", (req, res) => {
-  const status = String(req.query.status || "");
-  const limit = Number(req.query.limit || 500);
-  const spus = listSpuCatalog({ status, limit });
-  return res.json({
-    ok: true,
-    count: spus.length,
-    spus
-  });
-});
-
-app.get("/api/catalog/skus", (req, res) => {
-  const warehouseId = String(req.query.warehouseId || "");
-  const status = String(req.query.status || "");
-  const limit = Number(req.query.limit || 500);
-  const skus = listSkuCatalog({ warehouseId, status, limit });
-  return res.json({
-    ok: true,
-    count: skus.length,
-    skus
-  });
-});
-
-app.post("/api/ops/catalog/spu/upsert", requireRoles(["admin"]), (req, res) => {
-  const result = upsertSpu(req.body || {});
-  if (!result.ok) {
-    return res.status(400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  return res.json({
-    ok: true,
-    spu: result.spu
-  });
-});
-
-app.post("/api/ops/catalog/sku/upsert", requireRoles(["admin"]), (req, res) => {
-  const result = upsertSkuRule(req.body || {});
-  if (!result.ok) {
-    return res.status(400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  return res.json({
-    ok: true,
-    sku: result.sku
-  });
-});
-
-app.get("/api/inventory/batches", (req, res) => {
-  const warehouseId = String(req.query.warehouseId || "");
-  const skuId = String(req.query.skuId || "");
-  if (!warehouseId || !skuId) {
-    return res.status(400).json({
-      code: "INVALID_BATCH_QUERY",
-      message: "warehouseId、skuId 必填"
-    });
-  }
-  const batches = listInventoryBatches({ warehouseId, skuId });
-  return res.json({
-    ok: true,
-    warehouseId,
-    skuId,
-    count: batches.length,
-    batches
-  });
-});
-
-app.post("/api/ops/inventory/batch/upsert", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
-  const result = upsertInventoryBatch(req.body || {});
-  if (!result.ok) {
-    return res.status(400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  return res.json(result);
-});
+// catalog 7 条 + inventory 2 条已迁至 routes/catalog.routes.js（M2 Round C）
+// attachAvailableStock helper 一并迁出（M3+ catalog service 抽离时再单独整理）
 
 app.get("/api/cart", (req, res) => {
   const actor = resolveActor(req);
