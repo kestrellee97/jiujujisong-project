@@ -10,11 +10,34 @@
 
 - `backend`：本地 API（仓匹配、商品、下单预检）
 - `miniprogram`：微信小程序原生骨架（定位 + 仓匹配 + 商品展示）
-- `docs`：业务风险与解法
+- `docs`：设计文档、接口文档、业务风险与解法
 
-## 先看问题
+## 文档索引
 
-请优先阅读：`docs/risk-and-solution.md`
+请优先阅读以下文档：
+
+1. `docs/project-design.md`：项目设计文档（模块边界、关系型数据库设计、开发阶段硬编码策略）
+2. `docs/api-design.md`：接口设计文档（接口规范、核心领域 API、错误码与联调约定）
+3. `docs/database-design.md`：数据库设计文档（C 端商城版）
+4. `docs/risk-and-solution.md`：业务风险与解法
+5. `backend/openapi/openapi.v1.yaml`：OpenAPI 3.0 接口契约文件
+6. `docs/go-live-checklist.md`：上线前后检查清单（关系型正式版）
+7. `docs/env-template.md`：预发/生产环境变量模板（可直接复制）
+8. `docs/ops-console-test-runbook.md`：运营后台联调手册（角色切换、步骤、排错）
+9. `docs/next-milestones.md`：V2 下一阶段执行清单（按里程碑推进）
+
+## 发布流程（推荐）
+
+1. 本地/CI 先跑：`contract -> smoke -> regression`
+2. 用纯关系型模式再跑一轮（必须）：
+   - `MALL_ENABLE_LEGACY_STATE_FALLBACK=false`
+3. 按 `docs/env-template.md` 配好预发环境变量并发布
+4. 按 `docs/go-live-checklist.md` 完成预发核验
+5. 同步生产环境变量后发布生产，再执行一次上线清单
+
+也可以直接参考仓库模板文件：
+- `backend/config/env.staging.example`
+- `backend/config/env.production.example`
 
 ## 本地启动
 
@@ -102,6 +125,13 @@ cd /Users/chuck/Claude/wechat-liquor-mall/backend
 npm run smoke
 ```
 
+接口契约测试（OpenAPI 关键路径 + 响应字段校验）：
+
+```bash
+cd /Users/chuck/Claude/wechat-liquor-mall/backend
+npm run contract
+```
+
 默认地址：`http://127.0.0.1:3100`
 
 说明：
@@ -111,7 +141,10 @@ npm run smoke
   - `CREATE`：创建订单即实扣库存（默认）
   - `PAY`：创建订单仅锁库存，支付成功后实扣
 - `MALL_DB_PATH`（可选）：SQLite 数据文件路径，默认 `backend/data/mall.db`
+- `MALL_BOOTSTRAP_SEED_FILE`（可选）：仓库/商品初始化种子文件，默认 `backend/config/bootstrap.seed.json`
+- `MALL_BOOTSTRAP_SEED_PROFILE`（可选）：按环境加载种子（`dev|staging|production`），当未设置 `MALL_BOOTSTRAP_SEED_FILE` 时生效
 - `WECHAT_REFUND_MODE`（可选）：`MOCK` 或 `V3`，默认 `MOCK`
+- 数据库迁移：服务启动时自动执行 `backend/src/migrations.js`，记录于 `schema_migrations`
 - `IDEMPOTENCY_TTL_SECONDS`（可选）：幂等响应缓存 TTL，默认 86400 秒
 - `x-trace-id`（请求头，可选）：链路追踪 ID；不传时后端自动生成并在响应头回传
 - 本地开发可在 `backend/.env.local` 写入环境变量（`src/bootstrap.js` 启动时自动加载）
@@ -123,6 +156,7 @@ npm run smoke
 1. 用微信开发者工具导入目录：`/Users/chuck/Claude/wechat-liquor-mall/miniprogram`
 2. 在 `project.config.json` 中填你自己的 `appid`
 3. 打开首页，点击“获取定位并匹配仓”
+4. 开发阶段如需脱离后端联调，可将 `miniprogram/config/feature-flags.js` 的 `useMockCheckout` 设为 `true`
 
 ## 当前能力（MVP）
 
