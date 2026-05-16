@@ -19,12 +19,23 @@
 //     （order.js 仍保留一份给 markOrderPaid/cancelOrder 等残留状态机函数）—— Round C 全部落地后视情况合并
 
 import { catalogByWarehouse, warehouses } from "../../data.js";
-import { MAX_DELIVERY_DISTANCE_KM } from "../../config/constants.js";
+import { MAX_DELIVERY_DISTANCE_KM, STOCK_DEDUCT_POLICY } from "../../config/constants.js";
 import { estimateDeliveryFee, haversineKm } from "../../lbs.js";
-import { quoteCouponDiscount } from "../../coupon.js";
+import { consumeCouponForOrder, quoteCouponDiscount, releaseCouponForOrder } from "../../coupon.js";
+import { getMemberBenefitsSnapshot, getMemberDispatchPriority } from "../../member.js";
+import { recordChannelEvent } from "../../marketing.js";
 import { resolveSkuOrderLine } from "../../product-center.js";
+import { getRouteEstimate } from "../../route.js";
+import { logWarn } from "../../logger.js";
 import { orders } from "./order-store.js";
-import { getAvailableStock } from "./reservation.service.js";
+import {
+  createOrderFromReservation,
+  getAvailableStock,
+  inspectReservation,
+  lockStockForPendingPayment,
+  markReservationUsed
+} from "./reservation.service.js";
+import { broadcastOrderUpdate, toOrderResponse } from "./presenter.js";
 import {
   calcAdjustedEta,
   getWarehouseCapacityStatus,
@@ -38,6 +49,10 @@ import {
   applyMarketingDiscountToSummary,
   normalizeChannelCode
 } from "../marketing/pricing.service.js";
+import {
+  deductStockForOrder,
+  restoreStockForDraft
+} from "../inventory/stock-settle.service.js";
 
 function now() {
   return Date.now();
@@ -436,5 +451,332 @@ export async function validateAndPriceOrder({
       pricedItems,
       summary
     }
+  };
+}
+
+// V2 重构 M3 Round D.2：trade-create-from-cart 多仓拆单后的"按已指定仓库定价"分支
+// 来源：server.js L1254-1429 quoteOrderForAssignedWarehouse（逐字搬迁）
+// 与 validateAndPriceOrder 的差别：跳过 selectWarehouseByRules（caller 已通过 splitCartItemsByWarehouse 指定仓库）
+export async function quoteOrderForAssignedWarehouse({
+  warehouseId,
+  items,
+  position,
+  userAgeConfirmed = true,
+  userAge = 0,
+  realNameVerified = false,
+  deviceFingerprint = "",
+  selectedAddressText = "",
+  channelCode = "",
+  userId = ""
+}) {
+  const warehouse = warehouses.find((item) => item.id === String(warehouseId || ""));
+  if (!warehouse) {
+    return {
+      ok: false,
+      httpStatus: 404,
+      error: {
+        code: "WAREHOUSE_NOT_FOUND",
+        message: "仓库不存在"
+      }
+    };
+  }
+  const normalizedItems = normalizeItems(items);
+  if (normalizedItems.length === 0) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: {
+        code: "INVALID_ITEM",
+        message: "下单商品无效"
+      }
+    };
+  }
+  const blockedKeyword = hitBlockedAddressKeyword(selectedAddressText);
+  if (blockedKeyword) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: {
+        code: "ADDRESS_RISK_BLOCKED",
+        message: `该地址命中禁配规则(${blockedKeyword})，暂不支持酒类配送`
+      }
+    };
+  }
+  const route = await getRouteEstimate(warehouse, position.lat, position.lng);
+  if (Number(route.distanceKm) > MAX_DELIVERY_DISTANCE_KM) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: {
+        code: "OUT_OF_MAX_DISTANCE",
+        message: `可选仓配送距离超过 ${MAX_DELIVERY_DISTANCE_KM}km，暂不支持配送`
+      }
+    };
+  }
+  const riskResult = evaluateRiskForOrderRequest({
+    userId,
+    warehouse,
+    userAgeConfirmed,
+    userAge,
+    realNameVerified,
+    deviceFingerprint
+  });
+  if (!riskResult.ok) {
+    return {
+      ok: false,
+      httpStatus: riskResult.httpStatus,
+      error: riskResult.error
+    };
+  }
+  const warehouseItems = catalogByWarehouse[warehouse.id] || [];
+  const pricedItems = [];
+  const giftItems = [];
+  const addOnOptions = [];
+  const pricingTags = [];
+  let goodsAmount = 0;
+
+  for (const line of normalizedItems) {
+    const sku = warehouseItems.find((item) => item.skuId === line.skuId);
+    if (!sku) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: {
+          code: "INVALID_ITEM",
+          message: `商品无效: ${line.skuId}`
+        }
+      };
+    }
+    const resolvedLine = resolveSkuOrderLine({
+      warehouseId: warehouse.id,
+      skuId: line.skuId,
+      qty: line.qty,
+      userId
+    });
+    if (!resolvedLine.ok) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: {
+          code: resolvedLine.code,
+          message: resolvedLine.message
+        }
+      };
+    }
+    const availableStock = getAvailableStock(warehouse.id, sku.skuId, sku.stock);
+    if (line.qty > availableStock) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: {
+          code: "OUT_OF_STOCK",
+          message: `${sku.name} 库存不足，当前可用 ${availableStock}`
+        }
+      };
+    }
+    pricedItems.push({
+      ...resolvedLine.line,
+      qty: line.qty
+    });
+    goodsAmount += Number(resolvedLine.line.lineAmount || 0);
+    if (Array.isArray(resolvedLine.extension?.gifts)) {
+      giftItems.push(...resolvedLine.extension.gifts);
+    }
+    if (Array.isArray(resolvedLine.extension?.addOnOptions)) {
+      addOnOptions.push(...resolvedLine.extension.addOnOptions);
+    }
+    if (Array.isArray(resolvedLine.extension?.priceTags)) {
+      pricingTags.push(...resolvedLine.extension.priceTags);
+    }
+  }
+  const deliveryFee = estimateDeliveryFee(route.distanceKm);
+  const capacity = getWarehouseCapacityStatus(warehouse.id);
+  const adjustedEtaMinutes = calcAdjustedEta(route.etaMinutes, capacity.etaMultiplier);
+  const baseSummary = {
+    warehouseId: warehouse.id,
+    goodsAmount: Number(goodsAmount.toFixed(2)),
+    deliveryFee,
+    originalTotalAmount: Number((goodsAmount + deliveryFee).toFixed(2)),
+    discountAmount: 0,
+    totalAmount: Number((goodsAmount + deliveryFee).toFixed(2)),
+    coupon: null,
+    channelCode: normalizeChannelCode(channelCode),
+    etaMinutes: adjustedEtaMinutes,
+    baseEtaMinutes: route.etaMinutes,
+    capacityStatus: capacity.status,
+    capacityTip: capacity.tip,
+    activeOrderCount: capacity.activeOrderCount,
+    giftItems,
+    addOnOptions,
+    pricingTags,
+    routeProvider: route.provider,
+    routeDistanceKm: Number(route.distanceKm.toFixed(2)),
+    linearDistanceKm: Number(haversineKm(position.lat, position.lng, warehouse.lat, warehouse.lng).toFixed(2))
+  };
+  const summary = applyMarketingDiscountToSummary({
+    summary: baseSummary,
+    warehouse,
+    userId,
+    hasCoupon: false
+  });
+  summary.riskScore = Number(riskResult.risk?.riskScore || 0);
+  summary.riskTags = Array.isArray(riskResult.risk?.tags) ? riskResult.risk.tags : [];
+  summary.riskReviewRequired = Boolean(riskResult.risk?.requiresReview);
+  summary.realNameVerified = Boolean(realNameVerified);
+  summary.deviceFingerprint = String(deviceFingerprint || "");
+  return {
+    ok: true,
+    payload: {
+      warehouse,
+      pricedItems,
+      summary
+    }
+  };
+}
+
+// V2 重构 M3 Round D.2：订单创建编排器（消费 reservation → 落 order）
+// 来源：server.js L1051-1193 createOrderByReservationToken（async，逐字搬迁）
+// 调用方：trade-create-from-cart（D.2 已搬到 routes/trade.routes.js）+ /api/order/create（D.3 还在 server.js）
+export async function createOrderByReservationToken({
+  actor,
+  reservationToken,
+  orderExt = {}
+}) {
+  const normalizedToken = String(reservationToken || "").trim();
+  if (!normalizedToken) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      body: { code: "MISSING_RESERVATION_TOKEN", message: "缺少 reservationToken" }
+    };
+  }
+  const existingOrder = findOrderByReservationToken(normalizedToken);
+  if (existingOrder) {
+    return {
+      ok: true,
+      httpStatus: 200,
+      body: { ok: true, order: toOrderResponse(existingOrder) },
+      order: existingOrder,
+      reused: true
+    };
+  }
+
+  const inspected = inspectReservation(normalizedToken);
+  if (!inspected.ok) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      body: { code: inspected.code, message: inspected.message }
+    };
+  }
+  const reservation = inspected.reservation;
+  const orderId = `ord_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+  const memberBenefits = getMemberBenefitsSnapshot(actor.operator);
+  const dispatchPriority = getMemberDispatchPriority(actor.operator);
+  const couponCode = String(reservation?.summary?.coupon?.couponCode || "");
+  const couponUserId = String(reservation?.summary?.coupon?.userId || actor.operator || "customer").trim();
+  let couponConsumed = false;
+  if (couponCode) {
+    const couponResult = consumeCouponForOrder({
+      couponCode,
+      userId: couponUserId,
+      orderId,
+      amount: Number(reservation?.summary?.originalTotalAmount || reservation?.summary?.totalAmount || 0)
+    });
+    if (!couponResult.ok) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        body: {
+          code: couponResult.code,
+          message: couponResult.message
+        }
+      };
+    }
+    couponConsumed = Boolean(couponResult.applied);
+  }
+
+  let stockDeducted = false;
+  if (STOCK_DEDUCT_POLICY === "CREATE") {
+    const deductResult = deductStockForOrder({
+      warehouseId: reservation.warehouseId,
+      items: reservation.items
+    });
+    if (!deductResult.ok) {
+      if (couponConsumed) {
+        releaseCouponForOrder(orderId, "STOCK_DEDUCT_FAILED");
+      }
+      return {
+        ok: false,
+        httpStatus: 409,
+        body: {
+          code: deductResult.code,
+          message: deductResult.message
+        }
+      };
+    }
+    stockDeducted = true;
+  }
+
+  const marked = markReservationUsed(normalizedToken);
+  if (!marked.ok) {
+    if (stockDeducted) {
+      restoreStockForDraft({
+        warehouseId: reservation.warehouseId,
+        items: reservation.items
+      });
+    }
+    if (couponConsumed) {
+      releaseCouponForOrder(orderId, "RESERVATION_MARK_FAILED");
+    }
+    return {
+      ok: false,
+      httpStatus: 400,
+      body: { code: marked.code, message: marked.message }
+    };
+  }
+
+  const order = createOrderFromReservation(marked.reservation, {
+    orderId,
+    customerId: actor.operator,
+    memberLevel: String(memberBenefits?.currentLevel || "BRONZE"),
+    dispatchPriority,
+    dispatchPriorityReason: String(memberBenefits?.benefits?.deliveryPriorityText || "标准出单"),
+    stockDeductPolicy: STOCK_DEDUCT_POLICY,
+    stockDeducted: stockDeducted,
+    stockDeductedAt: stockDeducted ? Date.now() : null,
+    ...orderExt
+  });
+
+  if (STOCK_DEDUCT_POLICY === "PAY") {
+    lockStockForPendingPayment(order);
+  }
+  const channelCode = normalizeChannelCode(order?.summary?.channelCode || "DIRECT");
+  const createdEvent = recordChannelEvent({
+    eventKey: `channel:order_created:${order.orderId}`,
+    channelCode,
+    userId: actor.operator,
+    orderId: order.orderId,
+    eventType: "ORDER_CREATED",
+    amount: Number(order?.summary?.totalAmount || 0),
+    ts: Number(order.createdAt || Date.now())
+  });
+  if (!createdEvent.ok) {
+    logWarn("marketing.channel_event_failed", {
+      traceId: "",
+      orderId: order.orderId,
+      eventType: "ORDER_CREATED",
+      code: createdEvent.code
+    });
+  }
+  broadcastOrderUpdate(order, "order_created");
+  return {
+    ok: true,
+    httpStatus: 200,
+    body: {
+      ok: true,
+      order: toOrderResponse(order)
+    },
+    order
   };
 }
