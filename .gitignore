@@ -11,8 +11,19 @@ miniprogram/node_modules
 
 # Local runtime data
 backend/data/*.db
+backend/data/*.db-journal
 backend/data/smoke-*.db
 backend/data/regression-*.db
 
 # FUSE 挂载层"幽灵"文件（沙箱跨 fuse 操作 perl -i 等留下，不应进 git）
 **/.fuse_hidden*
+
+# macOS Finder metadata
+.DS_Store
+**/.DS_Store
+
+# 本地业务归档（不该进 repo）
+归档.zip
+
+# 微信开发者工具个人 IDE 配置（项目共享配置在 project.config.json）
+miniprogram/project.private.config.json
