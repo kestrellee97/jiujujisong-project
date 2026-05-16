@@ -167,6 +167,7 @@ import {
   recordRefundLedger
 } from "./finance.js";
 import { createTradeRecord, getTradeRecord, listTradeRecords } from "./services/trade/trade.service.js";
+// V2 重构 M3 Round C.5：aftersale 域抽出（order.js 整文件删除，C.6）
 import {
   appendRefundReconcileRun,
   createAfterSaleTicket,
@@ -180,7 +181,7 @@ import {
   progressAfterSaleTicket,
   requestAfterSaleRefund,
   reviewAfterSaleTicket
-} from "./order.js";
+} from "./services/aftersale/aftersale.service.js";
 // V2 重构 M3 Round C.4：fulfillment 域抽出
 import {
   acceptDispatch,

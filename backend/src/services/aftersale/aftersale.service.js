@@ -1,39 +1,37 @@
-// V2 重构 M3 Round C.1：reservation 域已迁至 services/order/reservation.service.js
-// 共享 state 走 services/order/order-store.js 单例（Round C 期间 order.js 与新 service 共用）
-import {
-  orders,
-  afterSales,
-  refundReconcileRuns
-} from "./services/order/order-store.js";
-// reviewAfterSaleTicket 仍在 order.js 内（C.5 才迁），需要 getOrder 来计算退款上限
-import { getOrder } from "./services/order/order.service.js";
-// V2 重构 M3 Round C.3/C.4：state-machine + fulfillment 域已抽出
-// 残留的 C.5 aftersale 函数 createAfterSaleTicket 复用 validateOrderExists（state-machine.service export）
-import { validateOrderExists } from "./services/order/state-machine.service.js";
+// V2 重构 M3 Round C.5：aftersale service（M3 临时收纳，M5 再深化拆 review/refund/sla 子 service）
+// 来源（逐字搬迁，业务规则零变化）：
+//   - order.js L68-153   createAfterSaleTicket
+//   - order.js L155-157  getAfterSaleTicket
+//   - order.js L159-168  listAfterSaleTickets
+//   - order.js L170-175  listAfterSaleTicketsForAnalytics
+//   - order.js L177-221  reviewAfterSaleTicket
+//   - order.js L223-321  progressAfterSaleTicket
+//   - order.js L323-364  requestAfterSaleRefund
+//   - order.js L366-412  markAfterSaleRefundCallback
+//   - order.js L414-438  listRefundReconcileCandidates
+//   - order.js L440-459  markAfterSaleRefundProbe
+//   - order.js L461-479  appendRefundReconcileRun
+//   - order.js L481-490  listRefundReconcileRuns
+//
+// 私有 helper（仅 aftersale 内部使用，全部跟随搬迁）：
+//   - now()、canCreateAfterSale、toAmount、normalizeAfterSaleType、appendAfterSaleLog
+//
+// 共享 state：afterSales + refundReconcileRuns（order-store.js 单例）
+// 跨 service 复用：
+//   - getOrder from services/order/order.service.js（reviewAfterSaleTicket 计算退款上限用）
+//   - validateOrderExists from services/order/state-machine.service.js（createAfterSaleTicket 用）
+//
+// 本轮不含（doc + 本轮范围拍板）：
+//   - recordRefundFinanceLedger（server.js）：Round D 路由实迁时一起搬到 services/aftersale/refund-ledger.service.js
+//   - runRefundReconcileSweep / runAfterSaleSlaSweep：Round D.1 sweeper 批 / M5 深化
+
+import { afterSales, refundReconcileRuns } from "../order/order-store.js";
+import { getOrder } from "../order/order.service.js";
+import { validateOrderExists } from "../order/state-machine.service.js";
 
 function now() {
   return Date.now();
 }
-
-// cleanupExpiredReservations / getReservedQty / getPaymentLockedQty / getAvailableStock /
-// createReservation / inspectReservation / markReservationUsed / consumeReservation /
-// createOrderFromReservation / lockStockForPendingPayment / releaseStockLock
-//   已迁至 services/order/reservation.service.js（M3 Round C.1）
-//
-// getOrder / findOrderByReservationToken / listOrders / listOrdersForAnalytics /
-// countOrdersByCustomer / countActiveOrdersByWarehouse / countRiderActiveOrders /
-// listDispatchTimeoutOrders / markOrderStockRestored / markOrderMemberRewardIssued
-//   已迁至 services/order/order.service.js（M3 Round C.2）
-//
-// setOrderStatusTransitionGuard / markOrderPaid / cancelOrder / markOrderFulfilling /
-// markOrderCompleted / expirePendingPaymentOrders + ensureTransitionAllowed + validateOrderExists
-//   已迁至 services/order/state-machine.service.js（M3 Round C.3）
-
-// acceptDispatch / reassignDispatch / updateDeliveryStage / updateRiderLocation
-//   已迁至 services/order/fulfillment.service.js（M3 Round C.4）
-//
-// markOrderCompleted / expirePendingPaymentOrders 已迁至 services/order/state-machine.service.js（M3 Round C.3）
-// markOrderStockRestored / markOrderMemberRewardIssued 已迁至 services/order/order.service.js（M3 Round C.2）
 
 function canCreateAfterSale(order) {
   return ["PAID", "FULFILLING", "COMPLETED"].includes(String(order?.status || ""));
