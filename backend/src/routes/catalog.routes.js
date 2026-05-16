@@ -13,7 +13,7 @@ import {
   upsertSkuRule,
   upsertSpu
 } from "../product-center.js";
-import { getAvailableStock } from "../order.js";
+import { getAvailableStock } from "../services/order/reservation.service.js";
 import { requireRoles } from "../middlewares/auth.js";
 
 const router = Router();

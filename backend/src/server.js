@@ -174,14 +174,10 @@ import {
   countOrdersByCustomer,
   countRiderActiveOrders,
   createAfterSaleTicket,
-  createOrderFromReservation,
-  createReservation,
   expirePendingPaymentOrders,
   findOrderByReservationToken,
   getAfterSaleTicket,
-  getAvailableStock,
   getOrder,
-  inspectReservation,
   listRefundReconcileCandidates,
   listRefundReconcileRuns,
   listAfterSaleTickets,
@@ -190,8 +186,6 @@ import {
   listOrders,
   listOrdersForAnalytics,
   countActiveOrdersByWarehouse,
-  lockStockForPendingPayment,
-  markReservationUsed,
   markOrderStockRestored,
   markOrderCompleted,
   markOrderMemberRewardIssued,
@@ -204,10 +198,20 @@ import {
   reassignDispatch,
   requestAfterSaleRefund,
   reviewAfterSaleTicket,
-  releaseStockLock,
   updateDeliveryStage,
   updateRiderLocation
 } from "./order.js";
+// V2 重构 M3 Round C.1：reservation 域抽出
+import {
+  canFulfillAllItems,
+  createOrderFromReservation,
+  createReservation,
+  getAvailableStock,
+  inspectReservation,
+  lockStockForPendingPayment,
+  markReservationUsed,
+  releaseStockLock
+} from "./services/order/reservation.service.js";
 import { getRouteEstimate } from "./route.js";
 // V2 重构 M1 Round 3：基础设施层 import
 import { attachRealtimeServer, broadcastToOrderSubscribers } from "./realtime/ws-server.js";
@@ -1030,20 +1034,7 @@ async function findBestWarehouse(lat, lng) {
   return selection.best;
 }
 
-function canFulfillAllItems(warehouseId, normalizedItems) {
-  const warehouseItems = catalogByWarehouse[warehouseId] || [];
-  for (const line of normalizedItems) {
-    const sku = warehouseItems.find((item) => item.skuId === line.skuId);
-    if (!sku) {
-      return false;
-    }
-    const availableStock = getAvailableStock(warehouseId, sku.skuId, sku.stock);
-    if (line.qty > availableStock) {
-      return false;
-    }
-  }
-  return true;
-}
+// canFulfillAllItems 已迁至 services/order/reservation.service.js（M3 Round C.1）
 
 async function selectWarehouseByRules(lat, lng, normalizedItems = []) {
   const rawCandidates = warehouses.filter((wh) => isWithinServiceArea(wh, lat, lng));
