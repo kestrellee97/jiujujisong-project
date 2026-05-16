@@ -194,8 +194,6 @@ import {
   expirePendingPaymentOrders,
   getAllowedNextStates,
   getOrderStateMachineConfig,
-  markOrderCompleted,
-  markOrderFulfilling,
   markOrderPaid,
   normalizeOrderStateMachineConfig,
   runOrderTimeoutSweep,
@@ -207,7 +205,6 @@ import {
 import {
   canFulfillAllItems,
   createOrderFromReservation,
-  createReservation,
   getAvailableStock,
   inspectReservation,
   lockStockForPendingPayment,
@@ -218,7 +215,6 @@ import {
 import {
   countActiveOrdersByWarehouse,
   countOrdersByCustomer,
-  createOrderByReservationToken,
   findOrderByReservationToken,
   getOrder,
   listDispatchTimeoutOrders,
@@ -227,7 +223,6 @@ import {
   markOrderMemberRewardIssued,
   markOrderStockRestored,
   normalizeItems,
-  validateAndPriceOrder
 } from "./services/order/order.service.js";
 // V2 重构 M3 Round C.2 / D.1：dispatch/risk/marketing 域临时占位（M4/M5 在本 service 内深化）
 import {
@@ -2389,186 +2384,6 @@ app.get("/api/ops/order-state-machine/alerts", requireRoles(["ops", "finance", "
 
 // 3 条 trade 路由已迁至 routes/trade.routes.js（M3 Round D.2）
 
-app.post("/api/order/preview", async (req, res) => {
-  const {
-    warehouseId,
-    items,
-    userAgeConfirmed,
-    userAge,
-    realNameVerified,
-    deviceFingerprint,
-    selectedAddressText,
-    couponCode,
-    channelCode
-  } = req.body || {};
-  const position = parseLatLng(req.body);
-  const actor = resolveActor(req);
-
-  const result = await validateAndPriceOrder({
-    warehouseId,
-    items,
-    userAgeConfirmed,
-    userAge,
-    realNameVerified,
-    deviceFingerprint,
-    position,
-    selectedAddressText,
-    couponCode,
-    channelCode,
-    userId: actor.operator
-  });
-  if (!result.ok) {
-    return res.status(result.httpStatus).json(result.error);
-  }
-
-  return res.json({
-    ok: true,
-    warehouse: {
-      id: result.payload.warehouse.id,
-      name: result.payload.warehouse.name,
-      city: result.payload.warehouse.city,
-      businessHours: result.payload.warehouse.businessHours
-    },
-    warehouseSwitched: result.payload.warehouseSwitched,
-    requestedWarehouseId: result.payload.requestedWarehouseId,
-    items: result.payload.pricedItems,
-    summary: result.payload.summary
-  });
-});
-
-app.post("/api/order/reserve", async (req, res) => {
-  const {
-    warehouseId,
-    items,
-    userAgeConfirmed,
-    userAge,
-    realNameVerified,
-    deviceFingerprint,
-    selectedAddressText,
-    couponCode,
-    channelCode
-  } = req.body || {};
-  const position = parseLatLng(req.body);
-  const actor = resolveActor(req);
-
-  const result = await validateAndPriceOrder({
-    warehouseId,
-    items,
-    userAgeConfirmed,
-    userAge,
-    realNameVerified,
-    deviceFingerprint,
-    position,
-    selectedAddressText,
-    couponCode,
-    channelCode,
-    userId: actor.operator
-  });
-  if (!result.ok) {
-    return res.status(result.httpStatus).json(result.error);
-  }
-
-  const reservation = createReservation({
-    warehouseId: result.payload.warehouse.id,
-    items: result.payload.pricedItems,
-    summary: result.payload.summary,
-    position,
-    selectedAddressText
-  });
-
-  return res.json({
-    ok: true,
-    warehouse: {
-      id: result.payload.warehouse.id,
-      name: result.payload.warehouse.name,
-      city: result.payload.warehouse.city,
-      businessHours: result.payload.warehouse.businessHours
-    },
-    warehouseSwitched: result.payload.warehouseSwitched,
-    requestedWarehouseId: result.payload.requestedWarehouseId,
-    reservation: {
-      token: reservation.token,
-      expiresAt: reservation.expiresAt,
-      ttlSeconds: Math.floor((reservation.expiresAt - Date.now()) / 1000)
-    },
-    items: result.payload.pricedItems,
-    summary: result.payload.summary
-  });
-});
-
-app.post("/api/order/create", (req, res) =>
-  runWithIdempotency(req, res, {
-    scope: "order:create",
-    handler: async () => {
-      const actor = resolveActor(req);
-      const reservationToken = String(req.body?.reservationToken || "");
-      const created = await createOrderByReservationToken({
-        actor,
-        reservationToken
-      });
-      if (!created.ok) {
-        return {
-          statusCode: created.httpStatus,
-          body: created.body
-        };
-      }
-      return {
-        statusCode: created.httpStatus,
-        body: created.body
-      };
-    }
-  })
-);
-
-app.post("/api/order/cancel", (req, res) =>
-  runWithIdempotency(req, res, {
-    scope: "order:cancel",
-    handler: async () => {
-      const orderId = String(req.body?.orderId || "");
-      if (!orderId) {
-        return {
-          statusCode: 400,
-          body: { code: "MISSING_ORDER_ID", message: "缺少 orderId" }
-        };
-      }
-      const reason = String(req.body?.reason || "USER_CANCELLED");
-      const result = cancelOrder(orderId, reason);
-      if (!result.ok) {
-        return {
-          statusCode: result.code === "ORDER_NOT_FOUND" ? 404 : 400,
-          body: {
-            code: result.code,
-            message: result.message
-          }
-        };
-      }
-
-      settleInventoryForCancelledOrder(result.order);
-      broadcastOrderUpdate(result.order, "order_cancelled");
-      return {
-        statusCode: 200,
-        body: { ok: true, order: toOrderResponse(result.order) }
-      };
-    }
-  })
-);
-
-app.get("/api/order/:orderId", (req, res) => {
-  const orderId = String(req.params.orderId || "");
-  const order = getOrder(orderId);
-  if (!order) {
-    return res.status(404).json({ code: "ORDER_NOT_FOUND", message: "订单不存在" });
-  }
-  return res.json({ ok: true, order: toOrderResponse(order) });
-});
-
-app.get("/api/orders", (req, res) => {
-  const status = String(req.query.status || "");
-  const limit = Number(req.query.limit || 50);
-  const orders = listOrders({ status, limit }).map(toOrderResponse);
-  return res.json({ ok: true, orders, count: orders.length });
-});
-
 app.get("/api/aftersale/list", (req, res) => {
   const orderId = String(req.query.orderId || "");
   const status = String(req.query.status || "");
@@ -3512,80 +3327,6 @@ app.get("/api/dispatch/track/:orderId", (req, res) => {
   });
 });
 
-app.post("/api/order/pay", (req, res) =>
-  runWithIdempotency(req, res, {
-    scope: "order:pay",
-    handler: async () => {
-      const orderId = String(req.body?.orderId || "");
-      if (!orderId) {
-        return {
-          statusCode: 400,
-          body: { code: "MISSING_ORDER_ID", message: "缺少 orderId" }
-        };
-      }
-
-      const deductCheck = ensureStockDeductedBeforePay(orderId);
-      if (!deductCheck.ok) {
-        if (deductCheck.code === "PAYMENT_EXPIRED") {
-          const cancelResult = cancelOrder(orderId, "PAYMENT_TIMEOUT");
-          if (cancelResult.ok) {
-            settleInventoryForCancelledOrder(cancelResult.order);
-            broadcastOrderUpdate(cancelResult.order, "payment_timeout_cancelled");
-          }
-        }
-        return {
-          statusCode: deductCheck.httpStatus,
-          body: {
-            code: deductCheck.code,
-            message: deductCheck.message
-          }
-        };
-      }
-
-      const result = markOrderPaid(orderId);
-      if (!result.ok) {
-        if (result.code === "PAYMENT_EXPIRED") {
-          const cancelResult = cancelOrder(orderId, "PAYMENT_TIMEOUT");
-          if (cancelResult.ok) {
-            settleInventoryForCancelledOrder(cancelResult.order);
-            broadcastOrderUpdate(cancelResult.order, "payment_timeout_cancelled");
-          }
-        }
-        return {
-          statusCode: result.code === "ORDER_NOT_FOUND" ? 404 : 400,
-          body: {
-            code: result.code,
-            message: result.message
-          }
-        };
-      }
-      const ledger = recordPaymentFinanceLedger({
-        order: result.order,
-        transactionId: `manual_${result.order.orderId}`,
-        source: "order_pay_api"
-      });
-      if (!ledger.ok) {
-        logWarn("finance.payment_ledger_failed", {
-          traceId: String(req.traceId || ""),
-          orderId,
-          transactionId: `manual_${result.order.orderId}`,
-          code: ledger.code
-        });
-      }
-      recordPaidChannelEvent(result.order, {
-        source: "order_pay_api",
-        traceId: String(req.traceId || ""),
-        transactionId: `manual_${result.order.orderId}`
-      });
-      broadcastOrderUpdate(result.order, "order_paid");
-      return {
-        statusCode: 200,
-        body: { ok: true, order: toOrderResponse(result.order) }
-      };
-    }
-  })
-);
-
 app.post("/api/payment/wechat/callback", (req, res) => {
   const { orderId, transactionId } = parseWechatCallbackBody(req.body);
   const headers = getCallbackHeaders(req);
@@ -3702,58 +3443,6 @@ app.post("/api/payment/wechat/callback/mock", (req, res) => {
     idempotent: handled.payload?.idempotent === true
   });
   return res.json({ ok: true, ...handled.payload, mock: true });
-});
-
-app.post("/api/order/fulfill/start", (req, res) => {
-  const orderId = String(req.body?.orderId || "");
-  if (!orderId) {
-    return res.status(400).json({ code: "MISSING_ORDER_ID", message: "缺少 orderId" });
-  }
-  const result = markOrderFulfilling(orderId);
-  if (!result.ok) {
-    return res.status(result.code === "ORDER_NOT_FOUND" ? 404 : 400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  broadcastOrderUpdate(result.order, "order_fulfilling");
-  return res.json({ ok: true, order: toOrderResponse(result.order) });
-});
-
-app.post("/api/order/fulfill/complete", (req, res) => {
-  const actor = resolveActor(req);
-  const orderId = String(req.body?.orderId || "");
-  if (!orderId) {
-    return res.status(400).json({ code: "MISSING_ORDER_ID", message: "缺少 orderId" });
-  }
-  const result = markOrderCompleted(orderId);
-  if (!result.ok) {
-    return res.status(result.code === "ORDER_NOT_FOUND" ? 404 : 400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  const reward = issueMemberRewardForCompletedOrder(result.order, actor.operator);
-  if (reward.rewarded) {
-    result.order = reward.order;
-  } else if (!reward.idempotent && reward.reason !== "NO_CUSTOMER" && reward.reason !== "ZERO_POINTS") {
-    logWarn("member.reward_issue_failed", {
-      traceId: String(req.traceId || ""),
-      orderId,
-      reason: reward.reason
-    });
-  }
-  broadcastOrderUpdate(result.order, "order_completed");
-  return res.json({ ok: true, order: toOrderResponse(result.order) });
-});
-
-app.post("/api/order/expire/run", (_req, res) => {
-  const expired = runOrderTimeoutSweep();
-  return res.json({
-    ok: true,
-    expiredOrderIds: expired.map((order) => order.orderId),
-    count: expired.length
-  });
 });
 
 // V2 重构 M2 Round A：注册 18 个 domain router（M2 Round B/C 起逐步填实，目前 5 个已迁、其余空骨架）
