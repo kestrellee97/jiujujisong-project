@@ -28,6 +28,30 @@
 import { afterSales, refundReconcileRuns } from "../order/order-store.js";
 import { getOrder } from "../order/order.service.js";
 import { validateOrderExists } from "../order/state-machine.service.js";
+// D.1 commit 4：runRefundReconcileSweep + runAfterSaleSlaSweep 搬入
+// 注：doc §三 标的最终目标分别是 refund.service.js / sla.service.js，
+//     M3 临时收纳进本 service（与 C.5 决策一致），M5 再视情况拆 review/refund/sla 三个子文件
+import {
+  AFTERSALE_PROCESS_SLA_HOURS,
+  AFTERSALE_REVIEW_SLA_HOURS,
+  AFTERSALE_SLA_ALERT_COOLDOWN_MINUTES
+} from "../../config/constants.js";
+import { logInfo, logWarn } from "../../logger.js";
+import {
+  sendAfterSaleSlaAlert,
+  sendRefundReconcileAlert,
+  shouldSendRefundReconcileAlert
+} from "../../alerts.js";
+import {
+  appendAfterSaleSlaRun,
+  markAfterSaleAlerted,
+  shouldAlertAfterSale
+} from "../../aftersale-sla.js";
+import {
+  getWechatRefundMode,
+  queryWechatRefundStatus
+} from "../payment/payment.service.js";
+import { recordRefundFinanceLedger } from "./refund-ledger.service.js";
 
 function now() {
   return Date.now();
@@ -485,4 +509,222 @@ export function listRefundReconcileRuns({ from = 0, to = 0, limit = 100 } = {}) 
     .filter((run) => (toTs > 0 ? run.runAt <= toTs : true))
     .sort((a, b) => b.runAt - a.runAt)
     .slice(0, max);
+}
+
+// V2 重构 M3 Round D.1 commit 4：sweeper runFn 迁入
+// 来源：server.js L1463-1588 runRefundReconcileSweep（async，逐字搬迁）
+//       server.js L1590-1675 runAfterSaleSlaSweep（async，逐字搬迁）
+// doc 目标：refund.service.js / sla.service.js（M5 拆分），M3 临时收纳本文件
+export async function runRefundReconcileSweep({
+  limit = 50,
+  minAgeMs = 30 * 1000,
+  trigger = "manual"
+} = {}) {
+  const candidates = listRefundReconcileCandidates({ limit, minAgeMs });
+  const mode = getWechatRefundMode();
+  const summary = {
+    scanned: candidates.length,
+    completed: 0,
+    failed: 0,
+    processing: 0,
+    errors: 0,
+    items: []
+  };
+
+  for (const ticket of candidates) {
+    const probe = await queryWechatRefundStatus(ticket.refundId);
+    if (!probe.ok) {
+      summary.errors += 1;
+      summary.items.push({
+        afterSaleId: ticket.afterSaleId,
+        refundId: ticket.refundId,
+        result: "error",
+        code: probe.code,
+        message: probe.message
+      });
+      markAfterSaleRefundProbe({
+        afterSaleId: ticket.afterSaleId,
+        providerStatus: "QUERY_ERROR",
+        providerMessage: probe.message
+      });
+      continue;
+    }
+
+    if (probe.final === true) {
+      const settled = markAfterSaleRefundCallback({
+        afterSaleId: ticket.afterSaleId,
+        refundId: ticket.refundId,
+        success: Boolean(probe.success),
+        channelRefundNo: probe.channelRefundNo,
+        failReason: probe.failReason
+      });
+      if (!settled.ok) {
+        summary.errors += 1;
+        summary.items.push({
+          afterSaleId: ticket.afterSaleId,
+          refundId: ticket.refundId,
+          result: "error",
+          code: settled.code,
+          message: settled.message
+        });
+        continue;
+      }
+      if (probe.success) {
+        summary.completed += 1;
+        const ledger = recordRefundFinanceLedger({
+          ticket: settled.ticket,
+          source: "refund_reconcile",
+          channel: "WECHAT_PAY",
+          refundId: ticket.refundId,
+          channelRefundNo: probe.channelRefundNo
+        });
+        if (!ledger.ok) {
+          logWarn("finance.refund_ledger_failed", {
+            traceId: "refund_reconcile",
+            afterSaleId: ticket.afterSaleId,
+            refundId: ticket.refundId,
+            code: ledger.code
+          });
+        }
+      } else {
+        summary.failed += 1;
+      }
+      summary.items.push({
+        afterSaleId: ticket.afterSaleId,
+        refundId: ticket.refundId,
+        result: probe.success ? "refunded" : "failed",
+        providerStatus: probe.providerStatus
+      });
+      continue;
+    }
+
+    summary.processing += 1;
+    markAfterSaleRefundProbe({
+      afterSaleId: ticket.afterSaleId,
+      providerStatus: probe.providerStatus || "PROCESSING",
+      providerMessage: ""
+    });
+    summary.items.push({
+      afterSaleId: ticket.afterSaleId,
+      refundId: ticket.refundId,
+      result: "processing",
+      providerStatus: probe.providerStatus
+    });
+  }
+
+  const run = appendRefundReconcileRun({
+    mode,
+    trigger,
+    summary
+  });
+  let alert = { ok: false, skipped: true, reason: "no_alert" };
+  if (shouldSendRefundReconcileAlert(summary)) {
+    alert = await sendRefundReconcileAlert({ mode, trigger, summary });
+  }
+  logInfo("refund.reconcile_sweep", {
+    mode,
+    trigger,
+    scanned: summary.scanned,
+    completed: summary.completed,
+    failed: summary.failed,
+    processing: summary.processing,
+    errors: summary.errors,
+    alert: alert?.ok === true ? "sent" : "skipped"
+  });
+
+  return {
+    mode,
+    trigger,
+    runId: run.runId,
+    runAt: run.runAt,
+    summary,
+    alert
+  };
+}
+
+export async function runAfterSaleSlaSweep({ trigger = "manual", limit = 300 } = {}) {
+  const allTickets = listAfterSaleTickets({ limit: Math.max(1, Math.min(1000, Number(limit || 300))) });
+  const nowTs = Date.now();
+  const reviewSlaMs = AFTERSALE_REVIEW_SLA_HOURS * 3600 * 1000;
+  const processSlaMs = AFTERSALE_PROCESS_SLA_HOURS * 3600 * 1000;
+  const cooldownMs = AFTERSALE_SLA_ALERT_COOLDOWN_MINUTES * 60 * 1000;
+  const summary = {
+    scanned: allTickets.length,
+    overdueReview: 0,
+    overdueProcessing: 0,
+    alertsSent: 0,
+    alertsSkipped: 0,
+    items: []
+  };
+
+  for (const ticket of allTickets) {
+    const status = String(ticket?.status || "");
+    let code = "";
+    let overdueMinutes = 0;
+    if (status === "APPLIED") {
+      const ageMs = nowTs - Number(ticket.createdAt || nowTs);
+      if (ageMs > reviewSlaMs) {
+        code = "REVIEW_OVERDUE";
+        overdueMinutes = Math.floor((ageMs - reviewSlaMs) / 60000);
+        summary.overdueReview += 1;
+      }
+    } else if (status === "APPROVED" || status === "PROCESSING") {
+      const ageMs = nowTs - Number(ticket.updatedAt || ticket.createdAt || nowTs);
+      if (ageMs > processSlaMs) {
+        code = "PROCESS_OVERDUE";
+        overdueMinutes = Math.floor((ageMs - processSlaMs) / 60000);
+        summary.overdueProcessing += 1;
+      }
+    }
+    if (!code) {
+      continue;
+    }
+    const item = {
+      afterSaleId: ticket.afterSaleId,
+      orderId: ticket.orderId,
+      type: ticket.type,
+      status,
+      code,
+      overdueMinutes
+    };
+    summary.items.push(item);
+    if (
+      shouldAlertAfterSale({
+        afterSaleId: ticket.afterSaleId,
+        code,
+        cooldownMs
+      })
+    ) {
+      summary.alertsSent += 1;
+      markAfterSaleAlerted({
+        afterSaleId: ticket.afterSaleId,
+        code
+      });
+    } else {
+      summary.alertsSkipped += 1;
+    }
+  }
+
+  const run = appendAfterSaleSlaRun({ trigger, summary });
+  let alert = { ok: false, skipped: true, reason: "no_overdue" };
+  if (summary.alertsSent > 0) {
+    alert = await sendAfterSaleSlaAlert({ trigger, summary });
+  }
+  logInfo("aftersale.sla_sweep", {
+    trigger,
+    runId: run.runId,
+    scanned: summary.scanned,
+    overdueReview: summary.overdueReview,
+    overdueProcessing: summary.overdueProcessing,
+    alertsSent: summary.alertsSent,
+    alertsSkipped: summary.alertsSkipped,
+    alert: alert?.ok === true ? "sent" : "skipped"
+  });
+  return {
+    runId: run.runId,
+    runAt: run.runAt,
+    trigger,
+    summary,
+    alert
+  };
 }
