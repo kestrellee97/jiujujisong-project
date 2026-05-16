@@ -7,40 +7,17 @@ import {
 } from "./services/order/order-store.js";
 // reviewAfterSaleTicket 仍在 order.js 内（C.5 才迁），需要 getOrder 来计算退款上限
 import { getOrder } from "./services/order/order.service.js";
-
-let statusTransitionGuard = null;
+// V2 重构 M3 Round C.3：state-machine 域已抽出
+// 残留的 C.4/C.5 函数（acceptDispatch / updateDeliveryStage / createAfterSaleTicket 等）
+// 复用 ensureTransitionAllowed / validateOrderExists，统一从 state-machine.service.js import，
+// 保证 statusTransitionGuard 单一来源
+import {
+  ensureTransitionAllowed,
+  validateOrderExists
+} from "./services/order/state-machine.service.js";
 
 function now() {
   return Date.now();
-}
-
-export function setOrderStatusTransitionGuard(guard) {
-  statusTransitionGuard = typeof guard === "function" ? guard : null;
-}
-
-function ensureTransitionAllowed(order, toStatus, context = "") {
-  if (!order) {
-    return { ok: false, code: "ORDER_NOT_FOUND", message: "订单不存在" };
-  }
-  const fromStatus = String(order.status || "").trim().toUpperCase();
-  const nextStatus = String(toStatus || "").trim().toUpperCase();
-  if (!nextStatus || fromStatus === nextStatus || typeof statusTransitionGuard !== "function") {
-    return { ok: true };
-  }
-  const result = statusTransitionGuard({
-    order,
-    fromStatus,
-    toStatus: nextStatus,
-    context: String(context || "")
-  });
-  if (!result || result.ok !== false) {
-    return { ok: true };
-  }
-  return {
-    ok: false,
-    code: String(result.code || "ORDER_STATE_MACHINE_DENIED"),
-    message: String(result.message || `状态机不允许 ${fromStatus} -> ${nextStatus}`)
-  };
 }
 
 // cleanupExpiredReservations / getReservedQty / getPaymentLockedQty / getAvailableStock /
@@ -52,107 +29,10 @@ function ensureTransitionAllowed(order, toStatus, context = "") {
 // countOrdersByCustomer / countActiveOrdersByWarehouse / countRiderActiveOrders /
 // listDispatchTimeoutOrders / markOrderStockRestored / markOrderMemberRewardIssued
 //   已迁至 services/order/order.service.js（M3 Round C.2）
-
-function validateOrderExists(orderId) {
-  const order = orders.get(orderId);
-  if (!order) {
-    return {
-      ok: false,
-      code: "ORDER_NOT_FOUND",
-      message: "订单不存在"
-    };
-  }
-  return { ok: true, order };
-}
-
-export function markOrderPaid(orderId) {
-  const result = validateOrderExists(orderId);
-  if (!result.ok) {
-    return result;
-  }
-  const { order } = result;
-
-  if (order.status !== "PENDING_PAYMENT") {
-    return {
-      ok: false,
-      code: "INVALID_ORDER_STATE",
-      message: `当前状态 ${order.status} 不可支付`
-    };
-  }
-  if (order.payExpireAt <= now()) {
-    return {
-      ok: false,
-      code: "PAYMENT_EXPIRED",
-      message: "支付超时，请重新下单"
-    };
-  }
-  const transition = ensureTransitionAllowed(order, "PAID", "MARK_PAID");
-  if (!transition.ok) {
-    return transition;
-  }
-
-  order.status = "PAID";
-  order.paidAt = now();
-  order.dispatchStatus = "WAITING_ACCEPT";
-  order.dispatchQueuedAt = now();
-  orders.set(orderId, order);
-  return { ok: true, order };
-}
-
-export function cancelOrder(orderId, reason = "USER_CANCELLED") {
-  const result = validateOrderExists(orderId);
-  if (!result.ok) {
-    return result;
-  }
-  const { order } = result;
-
-  if (order.status !== "PENDING_PAYMENT") {
-    return {
-      ok: false,
-      code: "INVALID_ORDER_STATE",
-      message: `当前状态 ${order.status} 不可取消`
-    };
-  }
-  const transition = ensureTransitionAllowed(order, "CANCELLED", "CANCEL");
-  if (!transition.ok) {
-    return transition;
-  }
-
-  order.status = "CANCELLED";
-  order.cancelledAt = now();
-  order.cancelReason = reason;
-  orders.set(orderId, order);
-  return { ok: true, order };
-}
-
-export function markOrderFulfilling(orderId) {
-  const result = validateOrderExists(orderId);
-  if (!result.ok) {
-    return result;
-  }
-  const { order } = result;
-
-  if (order.status !== "PAID") {
-    return {
-      ok: false,
-      code: "INVALID_ORDER_STATE",
-      message: `当前状态 ${order.status} 不可开始履约`
-    };
-  }
-  const transition = ensureTransitionAllowed(order, "FULFILLING", "FULFILL_START");
-  if (!transition.ok) {
-    return transition;
-  }
-
-  order.status = "FULFILLING";
-  order.fulfillingAt = now();
-  if (order.dispatchStatus !== "ACCEPTED") {
-    order.dispatchStatus = "ACCEPTED";
-    order.dispatchAcceptedAt = now();
-  }
-  orders.set(orderId, order);
-  return { ok: true, order };
-}
+//
+// setOrderStatusTransitionGuard / markOrderPaid / cancelOrder / markOrderFulfilling /
+// markOrderCompleted / expirePendingPaymentOrders + ensureTransitionAllowed + validateOrderExists
+//   已迁至 services/order/state-machine.service.js（M3 Round C.3）
 
 export function acceptDispatch(orderId, rider) {
   const result = validateOrderExists(orderId);
@@ -365,54 +245,8 @@ export function updateRiderLocation(orderId, location) {
   return { ok: true, order };
 }
 
-export function markOrderCompleted(orderId) {
-  const result = validateOrderExists(orderId);
-  if (!result.ok) {
-    return result;
-  }
-  const { order } = result;
-
-  if (order.status !== "FULFILLING") {
-    return {
-      ok: false,
-      code: "INVALID_ORDER_STATE",
-      message: `当前状态 ${order.status} 不可完成`
-    };
-  }
-  const transition = ensureTransitionAllowed(order, "COMPLETED", "FULFILL_COMPLETE");
-  if (!transition.ok) {
-    return transition;
-  }
-
-  order.status = "COMPLETED";
-  order.completedAt = now();
-  orders.set(orderId, order);
-  return { ok: true, order };
-}
-
+// markOrderCompleted / expirePendingPaymentOrders 已迁至 services/order/state-machine.service.js（M3 Round C.3）
 // markOrderStockRestored / markOrderMemberRewardIssued 已迁至 services/order/order.service.js（M3 Round C.2）
-
-export function expirePendingPaymentOrders() {
-  const expiredOrders = [];
-  for (const order of orders.values()) {
-    if (order.status !== "PENDING_PAYMENT") {
-      continue;
-    }
-    if (order.payExpireAt > now()) {
-      continue;
-    }
-    const transition = ensureTransitionAllowed(order, "CANCELLED", "PAYMENT_TIMEOUT");
-    if (!transition.ok) {
-      continue;
-    }
-    order.status = "CANCELLED";
-    order.cancelledAt = now();
-    order.cancelReason = "PAYMENT_TIMEOUT";
-    orders.set(order.orderId, order);
-    expiredOrders.push(order);
-  }
-  return expiredOrders;
-}
 
 function canCreateAfterSale(order) {
   return ["PAID", "FULFILLING", "COMPLETED"].includes(String(order?.status || ""));

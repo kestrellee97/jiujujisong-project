@@ -170,18 +170,12 @@ import { createTradeRecord, getTradeRecord, listTradeRecords } from "./services/
 import {
   acceptDispatch,
   appendRefundReconcileRun,
-  cancelOrder,
   createAfterSaleTicket,
-  expirePendingPaymentOrders,
   getAfterSaleTicket,
   listRefundReconcileCandidates,
   listRefundReconcileRuns,
   listAfterSaleTickets,
   listAfterSaleTicketsForAnalytics,
-  markOrderCompleted,
-  markOrderFulfilling,
-  markOrderPaid,
-  setOrderStatusTransitionGuard,
   markAfterSaleRefundCallback,
   markAfterSaleRefundProbe,
   progressAfterSaleTicket,
@@ -191,6 +185,24 @@ import {
   updateDeliveryStage,
   updateRiderLocation
 } from "./order.js";
+// V2 重构 M3 Round C.3：state-machine 域抽出
+import {
+  buildOrderStateMachineDiff,
+  buildOrderStateMachineGraph,
+  buildOrderStateMachineImpact,
+  cancelOrder,
+  ensureOrderStateTransition,
+  expirePendingPaymentOrders,
+  getAllowedNextStates,
+  getOrderStateMachineConfig,
+  markOrderCompleted,
+  markOrderFulfilling,
+  markOrderPaid,
+  normalizeOrderStateMachineConfig,
+  setOrderStateMachineConfig,
+  setOrderStatusTransitionGuard,
+  trySendOrderStateMachineRiskAlert
+} from "./services/order/state-machine.service.js";
 // V2 重构 M3 Round C.1：reservation 域抽出
 import {
   canFulfillAllItems,
@@ -282,288 +294,16 @@ const riders = [
 // wsClients 已迁至 realtime/ws-server.js（M1 Round 3 私有持有）
 const inFlightRefundRequests = new Set();
 // AFTERSALE_* / OPS_MONITOR_* 已抽至 config/constants.js
-const ORDER_STATE_MACHINE_DEFAULT = {
-  version: "2026-04-22.v1",
-  states: ["PENDING_PAYMENT", "PAID", "FULFILLING", "COMPLETED", "CANCELLED"],
-  transitions: [
-    { from: "PENDING_PAYMENT", to: "PAID", event: "PAY" },
-    { from: "PENDING_PAYMENT", to: "CANCELLED", event: "CANCEL" },
-    { from: "PAID", to: "FULFILLING", event: "FULFILL_START" },
-    { from: "FULFILLING", to: "COMPLETED", event: "FULFILL_COMPLETE" }
-  ]
-};
-let orderStateMachineConfig = {
-  ...ORDER_STATE_MACHINE_DEFAULT
-};
-const ORDER_STATE_MACHINE_CRITICAL_TRANSITIONS = [
-  { from: "PENDING_PAYMENT", to: "PAID", event: "PAY", scene: "订单支付/支付回调" },
-  { from: "PENDING_PAYMENT", to: "CANCELLED", event: "CANCEL", scene: "用户取消/支付超时取消" },
-  { from: "PAID", to: "FULFILLING", event: "FULFILL_START", scene: "接单/开始履约/配送阶段推进" },
-  { from: "FULFILLING", to: "COMPLETED", event: "FULFILL_COMPLETE", scene: "配送完成/履约完成" }
-];
+// 订单状态机配置（默认 + critical transitions）+ 状态校验 helper 全套
+// （normalizeOrderStateToken / normalizeConfig / buildGraph / toTransition* /
+//  buildDiff / buildImpact / trySendRiskAlert / getAllowedNextStates /
+//  ensureOrderStateTransition）已迁至 services/order/state-machine.service.js（M3 Round C.3）
+// 配置 mutable state 由该 service 拥有，server.js 通过 getOrderStateMachineConfig() /
+// setOrderStateMachineConfig() 读写
 // ORDER_STATE_MACHINE_ALERT_ACTIONS / WECHAT_OPEN_API_* 已抽至 config/constants.js
-
-function normalizeOrderStateToken(value = "") {
-  return String(value || "")
-    .trim()
-    .toUpperCase();
-}
-
-function normalizeOrderStateMachineConfig(input = {}, { fallbackVersion = "" } = {}) {
-  const rawStates = Array.isArray(input.states) ? input.states : [];
-  const rawTransitions = Array.isArray(input.transitions) ? input.transitions : [];
-  const states = [];
-  const stateSet = new Set();
-  for (const item of rawStates) {
-    const state = normalizeOrderStateToken(item);
-    if (!state || stateSet.has(state)) {
-      continue;
-    }
-    stateSet.add(state);
-    states.push(state);
-  }
-  if (states.length === 0) {
-    return {
-      ok: false,
-      code: "INVALID_ORDER_STATE_MACHINE_CONFIG",
-      message: "states 不能为空"
-    };
-  }
-  const transitions = [];
-  const transitionSet = new Set();
-  const routeToMap = new Map();
-  for (let i = 0; i < rawTransitions.length; i += 1) {
-    const item = rawTransitions[i] || {};
-    const from = normalizeOrderStateToken(item.from);
-    const to = normalizeOrderStateToken(item.to);
-    const event = normalizeOrderStateToken(item.event);
-    if (!from || !to || !event) {
-      return {
-        ok: false,
-        code: "INVALID_ORDER_STATE_MACHINE_CONFIG",
-        message: `transitions[${i}] 缺少 from/to/event`
-      };
-    }
-    if (!stateSet.has(from) || !stateSet.has(to)) {
-      return {
-        ok: false,
-        code: "INVALID_ORDER_STATE_MACHINE_CONFIG",
-        message: `transitions[${i}] 引用了未定义状态`
-      };
-    }
-    const routeKey = `${from}|${event}`;
-    const resolvedTo = routeToMap.get(routeKey);
-    if (resolvedTo && resolvedTo !== to) {
-      return {
-        ok: false,
-        code: "INVALID_ORDER_STATE_MACHINE_CONFIG",
-        message: `同一 from+event 仅允许一个 to（${from} + ${event}）`
-      };
-    }
-    routeToMap.set(routeKey, to);
-    const transitionKey = `${routeKey}|${to}`;
-    if (transitionSet.has(transitionKey)) {
-      continue;
-    }
-    transitionSet.add(transitionKey);
-    transitions.push({ from, to, event });
-  }
-  if (transitions.length === 0) {
-    return {
-      ok: false,
-      code: "INVALID_ORDER_STATE_MACHINE_CONFIG",
-      message: "transitions 不能为空"
-    };
-  }
-  return {
-    ok: true,
-    config: {
-      version: String(input.version || fallbackVersion || `ops-${Date.now()}`).trim(),
-      states,
-      transitions
-    }
-  };
-}
-
-function buildOrderStateMachineGraph(config = {}) {
-  const states = Array.isArray(config.states) ? config.states : [];
-  const transitions = Array.isArray(config.transitions) ? config.transitions : [];
-  return states.map((state) => ({
-    state,
-    outgoing: transitions
-      .filter((item) => item.from === state)
-      .map((item) => ({
-        event: item.event,
-        to: item.to
-      }))
-  }));
-}
-
-function toTransitionTriple(item = {}) {
-  return {
-    from: normalizeOrderStateToken(item.from),
-    event: normalizeOrderStateToken(item.event),
-    to: normalizeOrderStateToken(item.to)
-  };
-}
-
-function toTransitionKey(item = {}) {
-  const normalized = toTransitionTriple(item);
-  return `${normalized.from}|${normalized.event}|${normalized.to}`;
-}
-
-function toTransitionRouteKey(item = {}) {
-  const normalized = toTransitionTriple(item);
-  return `${normalized.from}|${normalized.to}`;
-}
-
-function buildOrderStateMachineDiff(beforeConfig = {}, afterConfig = {}) {
-  const beforeStates = new Set((beforeConfig.states || []).map((item) => normalizeOrderStateToken(item)));
-  const afterStates = new Set((afterConfig.states || []).map((item) => normalizeOrderStateToken(item)));
-  const beforeTransitions = new Set((beforeConfig.transitions || []).map((item) => toTransitionKey(item)));
-  const afterTransitions = new Set((afterConfig.transitions || []).map((item) => toTransitionKey(item)));
-
-  const statesAdded = Array.from(afterStates).filter((item) => !beforeStates.has(item));
-  const statesRemoved = Array.from(beforeStates).filter((item) => !afterStates.has(item));
-  const transitionsAdded = Array.from(afterTransitions).filter((item) => !beforeTransitions.has(item));
-  const transitionsRemoved = Array.from(beforeTransitions).filter((item) => !afterTransitions.has(item));
-
-  const lines = [];
-  if (statesAdded.length > 0) {
-    lines.push(`新增状态: ${statesAdded.join(",")}`);
-  }
-  if (statesRemoved.length > 0) {
-    lines.push(`移除状态: ${statesRemoved.join(",")}`);
-  }
-  if (transitionsAdded.length > 0) {
-    lines.push(`新增流转: ${transitionsAdded.join(" / ")}`);
-  }
-  if (transitionsRemoved.length > 0) {
-    lines.push(`移除流转: ${transitionsRemoved.join(" / ")}`);
-  }
-  if (lines.length === 0) {
-    lines.push("状态机配置无变化");
-  }
-  return {
-    statesAdded,
-    statesRemoved,
-    transitionsAdded,
-    transitionsRemoved,
-    changed:
-      statesAdded.length > 0 ||
-      statesRemoved.length > 0 ||
-      transitionsAdded.length > 0 ||
-      transitionsRemoved.length > 0,
-    lines
-  };
-}
-
-function buildOrderStateMachineImpact(config = {}, { sampleLimit = 20 } = {}) {
-  const orders = listOrdersForAnalytics({ limit: 50000 });
-  const stateSet = new Set((config.states || []).map((item) => normalizeOrderStateToken(item)));
-  const transitions = Array.isArray(config.transitions) ? config.transitions : [];
-  const routeSet = new Set(transitions.map((item) => toTransitionRouteKey(item)));
-  const outgoingCount = new Map();
-  for (const item of transitions) {
-    const from = normalizeOrderStateToken(item.from);
-    if (!from) {
-      continue;
-    }
-    outgoingCount.set(from, Number(outgoingCount.get(from) || 0) + 1);
-  }
-
-  const statusDistribution = {};
-  const outOfStateOrders = [];
-  const activeNoOutgoingOrders = [];
-  for (const order of orders) {
-    const status = normalizeOrderStateToken(order.status);
-    statusDistribution[status] = Number(statusDistribution[status] || 0) + 1;
-    if (!stateSet.has(status)) {
-      outOfStateOrders.push(order);
-      continue;
-    }
-    if (["PENDING_PAYMENT", "PAID", "FULFILLING"].includes(status) && !outgoingCount.get(status)) {
-      activeNoOutgoingOrders.push(order);
-    }
-  }
-
-  const missingCriticalTransitions = ORDER_STATE_MACHINE_CRITICAL_TRANSITIONS.filter(
-    (item) => !routeSet.has(toTransitionRouteKey(item))
-  );
-  let riskLevel = "LOW";
-  if (
-    missingCriticalTransitions.length > 0 ||
-    outOfStateOrders.length > 0 ||
-    activeNoOutgoingOrders.length > 0
-  ) {
-    riskLevel = "HIGH";
-  }
-  const warnings = [];
-  if (missingCriticalTransitions.length > 0) {
-    warnings.push(`缺少关键流转 ${missingCriticalTransitions.length} 条`);
-  }
-  if (outOfStateOrders.length > 0) {
-    warnings.push(`现存订单中有 ${outOfStateOrders.length} 单状态不在新状态集合中`);
-  }
-  if (activeNoOutgoingOrders.length > 0) {
-    warnings.push(`现存进行中订单有 ${activeNoOutgoingOrders.length} 单所在状态无后续流转`);
-  }
-  return {
-    generatedAt: Date.now(),
-    riskLevel,
-    warnings,
-    totalOrders: orders.length,
-    statusDistribution,
-    outOfStateCount: outOfStateOrders.length,
-    outOfStateSample: outOfStateOrders.slice(0, sampleLimit).map((item) => ({
-      orderId: item.orderId,
-      status: normalizeOrderStateToken(item.status),
-      createdAt: Number(item.createdAt || 0)
-    })),
-    activeNoOutgoingCount: activeNoOutgoingOrders.length,
-    activeNoOutgoingSample: activeNoOutgoingOrders.slice(0, sampleLimit).map((item) => ({
-      orderId: item.orderId,
-      status: normalizeOrderStateToken(item.status),
-      createdAt: Number(item.createdAt || 0)
-    })),
-    missingCriticalTransitions: missingCriticalTransitions.map((item) => ({
-      from: item.from,
-      to: item.to,
-      event: item.event,
-      scene: item.scene
-    }))
-  };
-}
-
-async function trySendOrderStateMachineRiskAlert({
-  trigger = "update",
-  actor = {},
-  config = {},
-  diff = {},
-  impactAfter = {}
-} = {}) {
-  if (!diff?.changed) {
-    return { ok: false, skipped: true, reason: "no_change" };
-  }
-  if (String(impactAfter?.riskLevel || "").toUpperCase() !== "HIGH") {
-    return { ok: false, skipped: true, reason: "risk_not_high" };
-  }
-  const alert = await sendOrderStateMachineAlert({
-    trigger,
-    actor,
-    config,
-    impact: impactAfter,
-    diff
-  });
-  if (!alert.ok && !alert.skipped) {
-    logWarn("order_state_machine.alert_failed", {
-      trigger,
-      version: String(config?.version || "unknown"),
-      reason: alert.reason || "unknown"
-    });
-  }
-  return alert;
-}
+//
+// 下面两个 audit 解析 helper 留在 server.js —— 它们只服务于 ops 路由展示状态机告警历史，
+// 属于 route presentation 层；Round D 路由实迁时跟那条 ops 路由一起处理
 
 function resolveOrderStateMachineAlertTriggerByAction(action = "") {
   const normalized = String(action || "")
@@ -616,58 +356,6 @@ function normalizeOrderStateMachineAlertRecord(log = {}) {
     diffPreview: diffLines.slice(0, 5),
     alert,
     impactAfter
-  };
-}
-
-// decodeBase64Safe + analyzeWechatOpenApiSecurityStatus 已抽至 utils/wechat-open-api-security.js（M2 Round A）
-
-function getAllowedNextStates(fromStatus = "") {
-  const normalizedFrom = normalizeOrderStateToken(fromStatus);
-  const transitions = Array.isArray(orderStateMachineConfig?.transitions)
-    ? orderStateMachineConfig.transitions
-    : [];
-  return Array.from(
-    new Set(
-      transitions
-        .filter((item) => normalizeOrderStateToken(item?.from) === normalizedFrom)
-        .map((item) => normalizeOrderStateToken(item?.to))
-        .filter(Boolean)
-    )
-  );
-}
-
-function ensureOrderStateTransition({ order, toStatus, context = "" }) {
-  if (!order) {
-    return {
-      ok: false,
-      code: "ORDER_NOT_FOUND",
-      message: "订单不存在"
-    };
-  }
-  const from = normalizeOrderStateToken(order.status);
-  const to = normalizeOrderStateToken(toStatus);
-  if (!to || from === to) {
-    return { ok: true };
-  }
-  const transitions = Array.isArray(orderStateMachineConfig?.transitions)
-    ? orderStateMachineConfig.transitions
-    : [];
-  const matched = transitions.find(
-    (item) =>
-      normalizeOrderStateToken(item?.from) === from && normalizeOrderStateToken(item?.to) === to
-  );
-  if (matched) {
-    return {
-      ok: true,
-      event: normalizeOrderStateToken(matched.event)
-    };
-  }
-  const allowedNextStates = getAllowedNextStates(from);
-  return {
-    ok: false,
-    code: "ORDER_STATE_MACHINE_DENIED",
-    message: `状态机不允许 ${from} -> ${to}${context ? `（${context}）` : ""}`,
-    allowedNextStates
   };
 }
 
@@ -2696,7 +2384,7 @@ app.get("/api/ops/config-center", requireRoles(["ops", "finance", "admin"]), (re
       forbiddenThreshold: OPS_MONITOR_FORBIDDEN_THRESHOLD,
       serverErrorThreshold: OPS_MONITOR_5XX_THRESHOLD
     },
-    orderStateMachine: orderStateMachineConfig
+    orderStateMachine: getOrderStateMachineConfig()
   });
 });
 
@@ -3579,11 +3267,11 @@ app.post("/api/cart/clear", (req, res) => {
 });
 
 app.get("/api/ops/order-state-machine", requireRoles(["ops", "admin"]), (_req, res) => {
-  const impact = buildOrderStateMachineImpact(orderStateMachineConfig);
+  const impact = buildOrderStateMachineImpact(getOrderStateMachineConfig());
   return res.json({
     ok: true,
-    config: orderStateMachineConfig,
-    graph: buildOrderStateMachineGraph(orderStateMachineConfig),
+    config: getOrderStateMachineConfig(),
+    graph: buildOrderStateMachineGraph(getOrderStateMachineConfig()),
     impact
   });
 });
@@ -3591,7 +3279,7 @@ app.get("/api/ops/order-state-machine", requireRoles(["ops", "admin"]), (_req, r
 app.post("/api/ops/order-state-machine/preview", requireRoles(["admin"]), async (req, res) => {
   const actor = req.actor || resolveActor(req);
   const normalized = normalizeOrderStateMachineConfig(req.body || {}, {
-    fallbackVersion: orderStateMachineConfig.version
+    fallbackVersion: getOrderStateMachineConfig().version
   });
   if (!normalized.ok) {
     appendAuditLog({
@@ -3599,7 +3287,7 @@ app.post("/api/ops/order-state-machine/preview", requireRoles(["admin"]), async 
       role: actor.role,
       action: "ORDER_STATE_MACHINE_PREVIEW",
       targetType: "orderStateMachine",
-      targetId: String(orderStateMachineConfig.version || "unknown"),
+      targetId: String(getOrderStateMachineConfig().version || "unknown"),
       result: "FAILED",
       message: normalized.message || "预演配置不合法"
     });
@@ -3608,8 +3296,8 @@ app.post("/api/ops/order-state-machine/preview", requireRoles(["admin"]), async 
       message: normalized.message || "状态机配置不合法"
     });
   }
-  const diff = buildOrderStateMachineDiff(orderStateMachineConfig, normalized.config);
-  const impactBefore = buildOrderStateMachineImpact(orderStateMachineConfig);
+  const diff = buildOrderStateMachineDiff(getOrderStateMachineConfig(), normalized.config);
+  const impactBefore = buildOrderStateMachineImpact(getOrderStateMachineConfig());
   const impactAfter = buildOrderStateMachineImpact(normalized.config);
   const alert = await trySendOrderStateMachineRiskAlert({
     trigger: "preview",
@@ -3623,12 +3311,12 @@ app.post("/api/ops/order-state-machine/preview", requireRoles(["admin"]), async 
     role: actor.role,
     action: "ORDER_STATE_MACHINE_PREVIEW",
     targetType: "orderStateMachine",
-    targetId: String(orderStateMachineConfig.version || "unknown"),
+    targetId: String(getOrderStateMachineConfig().version || "unknown"),
     result: "SUCCESS",
     before: {
-      version: orderStateMachineConfig.version,
-      states: orderStateMachineConfig.states,
-      transitions: orderStateMachineConfig.transitions
+      version: getOrderStateMachineConfig().version,
+      states: getOrderStateMachineConfig().states,
+      transitions: getOrderStateMachineConfig().transitions
     },
     after: {
       version: normalized.config.version,
@@ -3668,7 +3356,7 @@ app.post("/api/ops/order-state-machine/preview", requireRoles(["admin"]), async 
 app.post("/api/ops/order-state-machine", requireRoles(["admin"]), async (req, res) => {
   const actor = req.actor || resolveActor(req);
   const normalized = normalizeOrderStateMachineConfig(req.body || {}, {
-    fallbackVersion: orderStateMachineConfig.version
+    fallbackVersion: getOrderStateMachineConfig().version
   });
   if (!normalized.ok) {
     appendAuditLog({
@@ -3676,7 +3364,7 @@ app.post("/api/ops/order-state-machine", requireRoles(["admin"]), async (req, re
       role: actor.role,
       action: "ORDER_STATE_MACHINE_UPDATE",
       targetType: "orderStateMachine",
-      targetId: String(orderStateMachineConfig.version || "unknown"),
+      targetId: String(getOrderStateMachineConfig().version || "unknown"),
       result: "FAILED",
       message: normalized.message || "状态机配置不合法"
     });
@@ -3686,18 +3374,18 @@ app.post("/api/ops/order-state-machine", requireRoles(["admin"]), async (req, re
     });
   }
   const beforeConfig = {
-    version: orderStateMachineConfig.version,
-    states: orderStateMachineConfig.states,
-    transitions: orderStateMachineConfig.transitions
+    version: getOrderStateMachineConfig().version,
+    states: getOrderStateMachineConfig().states,
+    transitions: getOrderStateMachineConfig().transitions
   };
   const diff = buildOrderStateMachineDiff(beforeConfig, normalized.config);
   const impactBefore = buildOrderStateMachineImpact(beforeConfig);
   const impactAfter = buildOrderStateMachineImpact(normalized.config);
-  orderStateMachineConfig = normalized.config;
+  setOrderStateMachineConfig(normalized.config);
   const alert = await trySendOrderStateMachineRiskAlert({
     trigger: "update",
     actor,
-    config: orderStateMachineConfig,
+    config: getOrderStateMachineConfig(),
     diff,
     impactAfter
   });
@@ -3706,13 +3394,13 @@ app.post("/api/ops/order-state-machine", requireRoles(["admin"]), async (req, re
     role: actor.role,
     action: "ORDER_STATE_MACHINE_UPDATE",
     targetType: "orderStateMachine",
-    targetId: String(orderStateMachineConfig.version || "unknown"),
+    targetId: String(getOrderStateMachineConfig().version || "unknown"),
     result: "SUCCESS",
     before: beforeConfig,
     after: {
-      version: orderStateMachineConfig.version,
-      states: orderStateMachineConfig.states,
-      transitions: orderStateMachineConfig.transitions
+      version: getOrderStateMachineConfig().version,
+      states: getOrderStateMachineConfig().states,
+      transitions: getOrderStateMachineConfig().transitions
     },
     meta: {
       diff,
@@ -3735,8 +3423,8 @@ app.post("/api/ops/order-state-machine", requireRoles(["admin"]), async (req, re
   });
   return res.json({
     ok: true,
-    config: orderStateMachineConfig,
-    graph: buildOrderStateMachineGraph(orderStateMachineConfig),
+    config: getOrderStateMachineConfig(),
+    graph: buildOrderStateMachineGraph(getOrderStateMachineConfig()),
     diff,
     impactBefore,
     impactAfter,
