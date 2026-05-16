@@ -189,7 +189,7 @@ import {
   updateDeliveryStage,
   updateRiderLocation
 } from "./services/order/fulfillment.service.js";
-// V2 重构 M3 Round C.3：state-machine 域抽出
+// V2 重构 M3 Round C.3 / D.1：state-machine 域抽出（+ D.1 commit 2 加 runOrderTimeoutSweep）
 import {
   buildOrderStateMachineDiff,
   buildOrderStateMachineGraph,
@@ -203,6 +203,7 @@ import {
   markOrderFulfilling,
   markOrderPaid,
   normalizeOrderStateMachineConfig,
+  runOrderTimeoutSweep,
   setOrderStateMachineConfig,
   setOrderStatusTransitionGuard,
   trySendOrderStateMachineRiskAlert
@@ -1454,20 +1455,7 @@ function ensureStockDeductedBeforePay(orderId) {
   return { ok: true };
 }
 
-function runOrderTimeoutSweep() {
-  const expiredOrders = expirePendingPaymentOrders();
-  for (const order of expiredOrders) {
-    settleInventoryForCancelledOrder(order);
-    broadcastOrderUpdate(order, "payment_timeout_cancelled");
-  }
-  if (expiredOrders.length > 0) {
-    logWarn("order.timeout_sweep", {
-      expiredCount: expiredOrders.length,
-      orderIds: expiredOrders.map((item) => item.orderId)
-    });
-  }
-  return expiredOrders;
-}
+// runOrderTimeoutSweep 已迁至 services/order/state-machine.service.js（M3 Round D.1 commit 2）
 
 function runDispatchTimeoutReassignSweep({
   timeoutMinutes = DISPATCH_WAITING_TIMEOUT_MINUTES,

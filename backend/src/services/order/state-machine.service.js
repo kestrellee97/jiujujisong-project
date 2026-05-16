@@ -30,6 +30,9 @@ import { sendOrderStateMachineAlert } from "../../alerts.js";
 import { logWarn } from "../../logger.js";
 import { orders } from "./order-store.js";
 import { listOrdersForAnalytics } from "./order.service.js";
+// D.1 commit 2：runOrderTimeoutSweep 搬入；依赖 broadcastOrderUpdate + settleInventoryForCancelledOrder
+import { broadcastOrderUpdate } from "./presenter.js";
+import { settleInventoryForCancelledOrder } from "../inventory/stock-settle.service.js";
 
 const ORDER_STATE_MACHINE_DEFAULT = {
   version: "2026-04-22.v1",
@@ -550,6 +553,24 @@ export function expirePendingPaymentOrders() {
     order.cancelReason = "PAYMENT_TIMEOUT";
     orders.set(order.orderId, order);
     expiredOrders.push(order);
+  }
+  return expiredOrders;
+}
+
+// V2 重构 M3 Round D.1 commit 2：sweeper runFn 迁入
+// 来源：server.js L1575-1588 runOrderTimeoutSweep（逐字搬迁）
+// 调用方：server.js 末尾的 startOrderTimeoutSweeper({ runFn: runOrderTimeoutSweep })
+export function runOrderTimeoutSweep() {
+  const expiredOrders = expirePendingPaymentOrders();
+  for (const order of expiredOrders) {
+    settleInventoryForCancelledOrder(order);
+    broadcastOrderUpdate(order, "payment_timeout_cancelled");
+  }
+  if (expiredOrders.length > 0) {
+    logWarn("order.timeout_sweep", {
+      expiredCount: expiredOrders.length,
+      orderIds: expiredOrders.map((item) => item.orderId)
+    });
   }
   return expiredOrders;
 }
