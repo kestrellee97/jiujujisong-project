@@ -168,7 +168,6 @@ import {
 } from "./finance.js";
 import { createTradeRecord, getTradeRecord, listTradeRecords } from "./services/trade/trade.service.js";
 import {
-  acceptDispatch,
   appendRefundReconcileRun,
   createAfterSaleTicket,
   getAfterSaleTicket,
@@ -179,12 +178,16 @@ import {
   markAfterSaleRefundCallback,
   markAfterSaleRefundProbe,
   progressAfterSaleTicket,
-  reassignDispatch,
   requestAfterSaleRefund,
-  reviewAfterSaleTicket,
+  reviewAfterSaleTicket
+} from "./order.js";
+// V2 重构 M3 Round C.4：fulfillment 域抽出
+import {
+  acceptDispatch,
+  reassignDispatch,
   updateDeliveryStage,
   updateRiderLocation
-} from "./order.js";
+} from "./services/order/fulfillment.service.js";
 // V2 重构 M3 Round C.3：state-machine 域抽出
 import {
   buildOrderStateMachineDiff,
