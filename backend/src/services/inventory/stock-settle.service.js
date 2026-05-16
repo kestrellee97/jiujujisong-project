@@ -11,7 +11,7 @@
 
 import { catalogByWarehouse } from "../../data.js";
 import { releaseCouponForOrder } from "../../coupon.js";
-import { markOrderStockRestored } from "../order/order.service.js";
+import { getOrder, markOrderStockRestored } from "../order/order.service.js";
 import { releaseStockLock } from "../order/reservation.service.js";
 
 function restoreStockForOrder(order) {
@@ -69,4 +69,37 @@ export function restoreStockForDraft({ warehouseId, items = [] }) {
       sku.stock += Number(line.qty || 0);
     }
   }
+}
+
+// V2 重构 M3 Round D.3a：支付前懒扣库存检查（STOCK_DEDUCT_POLICY=PAY 时）
+// 来源：server.js L1022-1050 ensureStockDeductedBeforePay（逐字搬迁）
+// 调用方：/api/order/pay（D.3a-2 搬走）+ handleWechatPaymentCallback（D.4 territory，import 即可）
+export function ensureStockDeductedBeforePay(orderId) {
+  const order = getOrder(orderId);
+  if (!order) {
+    return { ok: false, httpStatus: 404, code: "ORDER_NOT_FOUND", message: "订单不存在" };
+  }
+  if (order.status !== "PENDING_PAYMENT") {
+    return { ok: true };
+  }
+  if (order.stockDeductPolicy !== "PAY" || order.stockDeducted) {
+    return { ok: true };
+  }
+  if (order.payExpireAt <= Date.now()) {
+    return { ok: false, httpStatus: 400, code: "PAYMENT_EXPIRED", message: "支付超时，请重新下单" };
+  }
+
+  const deductResult = deductStockForOrder(order);
+  if (!deductResult.ok) {
+    return {
+      ok: false,
+      httpStatus: 409,
+      code: deductResult.code,
+      message: deductResult.message
+    };
+  }
+  order.stockDeducted = true;
+  order.stockDeductedAt = Date.now();
+  releaseStockLock(orderId);
+  return { ok: true };
 }

@@ -62,12 +62,10 @@ import {
   AFTERSALE_PROCESS_SLA_HOURS,
   AFTERSALE_REVIEW_SLA_HOURS,
   AFTERSALE_SLA_ALERT_COOLDOWN_MINUTES,
-  DELIVERY_DELAY_COMPENSATION_COUPON_CODE,
   DELIVERY_DELAY_COMPENSATION_THRESHOLD_MINUTES,
   DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS,
   DISPATCH_WAITING_TIMEOUT_MINUTES,
   MAX_DELIVERY_DISTANCE_KM,
-  MEMBER_POINTS_PER_CNY,
   OPS_MONITOR_5XX_THRESHOLD,
   OPS_MONITOR_ALERT_COOLDOWN_MINUTES,
   OPS_MONITOR_ERROR_RATE_THRESHOLD,
@@ -75,7 +73,6 @@ import {
   OPS_MONITOR_WINDOW_MINUTES,
   ORDER_STATE_MACHINE_ALERT_ACTIONS,
   RIDER_MAX_ACTIVE_ORDERS,
-  STOCK_DEDUCT_POLICY,
   WAREHOUSE_BUSY_ORDER_THRESHOLD,
   WAREHOUSE_SATURATED_ORDER_THRESHOLD,
   WECHAT_OPEN_API_AES_KEY,
@@ -86,7 +83,6 @@ import {
 } from "./config/constants.js";
 import {
   claimCouponForUser,
-  consumeCouponForOrder,
   listCoupons,
   listUserCoupons,
   quoteCouponDiscount,
@@ -101,8 +97,6 @@ import {
   getNewUserGiftConfig,
   listAbExperiments,
   listFullReductionRules,
-  recordAbOrderPaidConversion,
-  recordChannelEvent,
   resolveBestFullReductionRule,
   updateNewUserGiftConfig,
   upsertAbExperiment,
@@ -111,10 +105,8 @@ import {
 import {
   adjustMemberPoints,
   getMemberBenefitsSnapshot,
-  getMemberDispatchPriority,
   getMemberProfile,
-  listMemberPointsLedger,
-  recordMemberOrderCompletion
+  listMemberPointsLedger
 } from "./member.js";
 import {
   evaluateOrderRisk,
@@ -162,9 +154,7 @@ import {
 import {
   getFinanceDailyReport,
   getFinanceMonthlyReport,
-  listFinanceLedger,
-  recordPaymentLedger,
-  recordRefundLedger
+  listFinanceLedger
 } from "./finance.js";
 // trade.service.js 的 createTradeRecord / getTradeRecord / listTradeRecords / nextTradeNo /
 // splitCartItemsByWarehouse 已全部由 routes/trade.routes.js 直接 import（M3 Round D.2）
@@ -185,9 +175,10 @@ import {
   runAfterSaleSlaSweep,
   runRefundReconcileSweep
 } from "./services/aftersale/aftersale.service.js";
-// V2 重构 M3 Round C.4 / D.1：fulfillment 域抽出（+ D.1 commit 3 加 runDispatchTimeoutReassignSweep）
+// V2 重构 M3 Round C.4 / D.1 / D.3a：fulfillment 域抽出（+ D.1 commit 3 加 runDispatchTimeoutReassignSweep, + D.3a 加 issueMemberRewardForCompletedOrder）
 import {
   acceptDispatch,
+  issueMemberRewardForCompletedOrder,
   reassignDispatch,
   runDispatchTimeoutReassignSweep,
   updateDeliveryStage,
@@ -256,12 +247,18 @@ import {
   applyMarketingDiscountToSummary,
   normalizeChannelCode
 } from "./services/marketing/pricing.service.js";
-// V2 重构 M3 Round D.1 / D.2：inventory + aftersale-refund-ledger 占位（D.2 加 deductStockForOrder）
+// V2 重构 M3 Round D.1 / D.2 / D.3a：inventory + aftersale-refund-ledger + coupon-exclusive-grant + payment-ledger 占位
 import {
   deductStockForOrder,
+  ensureStockDeductedBeforePay,
   settleInventoryForCancelledOrder
 } from "./services/inventory/stock-settle.service.js";
 import { recordRefundFinanceLedger } from "./services/aftersale/refund-ledger.service.js";
+import { grantExclusiveCouponsForUser } from "./services/coupon/exclusive-grant.service.js";
+import {
+  recordPaidChannelEvent,
+  recordPaymentFinanceLedger
+} from "./services/payment/payment-ledger.service.js";
 import { getRouteEstimate } from "./route.js";
 // V2 重构 M1 Round 3：基础设施层 import
 import { attachRealtimeServer, broadcastToOrderSubscribers } from "./realtime/ws-server.js";
@@ -282,28 +279,7 @@ if (process.getMaxListeners() < 64) {
 const app = express();
 const port = process.env.PORT || 3100;
 // 业务常量已抽至 config/constants.js（M1 Round 1）
-const EXCLUSIVE_COUPON_DEFS = {
-  SILVER5: {
-    name: "白银会员立减券",
-    discountAmount: 5,
-    minSpendAmount: 39
-  },
-  GOLD10: {
-    name: "黄金会员立减券",
-    discountAmount: 10,
-    minSpendAmount: 69
-  },
-  PLAT20: {
-    name: "铂金会员立减券",
-    discountAmount: 20,
-    minSpendAmount: 109
-  },
-  [DELIVERY_DELAY_COMPENSATION_COUPON_CODE]: {
-    name: "延迟送达补偿券",
-    discountAmount: 8,
-    minSpendAmount: 49
-  }
-};
+// EXCLUSIVE_COUPON_DEFS 已迁至 services/coupon/exclusive-grant.service.js（M3 Round D.3a）
 // STOCK_DEDUCT_POLICY / RIDER_MAX_ACTIVE_ORDERS / DISPATCH_* 已抽至 config/constants.js
 // riders fixture 已迁至 services/dispatch/capacity.service.js（M3 Round D.1）
 // wsClients 已迁至 realtime/ws-server.js（M1 Round 3 私有持有）
@@ -753,69 +729,7 @@ async function findBestWarehouse(lat, lng) {
 // getRiderMaxInFlight / buildRiderWorkload / listRiderWorkloads / ensureRiderCapacityAvailable /
 // pickRiderForTimeoutDispatch 已迁至 services/dispatch/capacity.service.js（M3 Round D.1）
 
-function recordPaymentFinanceLedger({ order, transactionId, source = "payment_callback" }) {
-  if (!order?.orderId || !transactionId) {
-    return { ok: false, code: "INVALID_PAYMENT_LEDGER_REQUEST" };
-  }
-  const amount = Number(order?.summary?.totalAmount || 0);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, code: "INVALID_FINANCE_AMOUNT" };
-  }
-  return recordPaymentLedger({
-    eventKey: `payment:${order.orderId}`,
-    orderId: order.orderId,
-    transactionId,
-    amount,
-    channel: "WECHAT_PAY",
-    occurredAt: Number(order.paidAt || Date.now()),
-    operator: source,
-    note: "订单支付入账",
-    meta: {
-      orderStatus: String(order.status || "")
-    }
-  });
-}
-
-function recordPaidChannelEvent(order, { source = "payment", traceId = "", transactionId = "" } = {}) {
-  if (!order?.orderId) {
-    return { ok: false, code: "INVALID_ORDER_ID" };
-  }
-  const channelCode = normalizeChannelCode(order?.summary?.channelCode || "DIRECT");
-  const event = recordChannelEvent({
-    eventKey: `channel:order_paid:${order.orderId}`,
-    channelCode,
-    userId: String(order.customerId || "").trim(),
-    orderId: order.orderId,
-    eventType: "ORDER_PAID",
-    amount: Number(order?.summary?.totalAmount || 0),
-    ts: Number(order.paidAt || Date.now())
-  });
-  if (!event.ok) {
-    logWarn("marketing.channel_event_failed", {
-      traceId,
-      source,
-      orderId: order.orderId,
-      eventType: "ORDER_PAID",
-      transactionId: String(transactionId || ""),
-      code: event.code
-    });
-  }
-  const abConversion = recordAbOrderPaidConversion({
-    userId: String(order.customerId || "").trim(),
-    orderId: order.orderId,
-    amount: Number(order?.summary?.totalAmount || 0),
-    ts: Number(order.paidAt || Date.now())
-  });
-  if (!abConversion.ok) {
-    logWarn("marketing.ab_conversion_record_failed", {
-      traceId,
-      source,
-      orderId: order.orderId,
-      code: abConversion.code
-    });
-  }
-  return event;
-}
+// recordPaymentFinanceLedger / recordPaidChannelEvent 已迁至 services/payment/payment-ledger.service.js（M3 Round D.3a）
 
 // recordRefundFinanceLedger 已迁至 services/aftersale/refund-ledger.service.js（M3 Round D.1）
 
@@ -823,66 +737,7 @@ function recordPaidChannelEvent(order, { source = "payment", traceId = "", trans
 // hitBlockedAddressKeyword / evaluateRiskForOrderRequest 已迁至 services/risk/order-risk.service.js（M3 Round C.2，M5/M7 深化）
 // normalizeChannelCode / applyMarketingDiscountToSummary 已迁至 services/marketing/pricing.service.js（M3 Round C.2，M5 深化）
 
-function ensureCouponTemplate(couponCode) {
-  const normalizedCode = String(couponCode || "")
-    .trim()
-    .toUpperCase();
-  const def = EXCLUSIVE_COUPON_DEFS[normalizedCode];
-  if (!normalizedCode || !def) {
-    return { ok: false, code: "COUPON_TEMPLATE_NOT_FOUND" };
-  }
-  const nowTs = Date.now();
-  return upsertCoupon({
-    couponCode: normalizedCode,
-    name: def.name,
-    discountAmount: Number(def.discountAmount || 0),
-    minSpendAmount: Number(def.minSpendAmount || 0),
-    perUserLimit: 1,
-    totalLimit: 0,
-    claimRequired: true,
-    validFrom: nowTs - 3600 * 1000,
-    validTo: nowTs + 180 * 24 * 3600 * 1000,
-    status: "ACTIVE",
-    remark: "SYSTEM_AUTO_TEMPLATE"
-  });
-}
-
-function grantExclusiveCouponsForUser(userId, couponCodes = []) {
-  const normalizedUserId = String(userId || "").trim();
-  if (!normalizedUserId || !Array.isArray(couponCodes) || couponCodes.length === 0) {
-    return [];
-  }
-  const granted = [];
-  const uniqueCodes = Array.from(
-    new Set(
-      couponCodes
-        .map((code) =>
-          String(code || "")
-            .trim()
-            .toUpperCase()
-        )
-        .filter(Boolean)
-    )
-  );
-  for (const code of uniqueCodes) {
-    const template = ensureCouponTemplate(code);
-    if (!template.ok) {
-      continue;
-    }
-    const claim = claimCouponForUser({
-      couponCode: code,
-      userId: normalizedUserId
-    });
-    if (!claim.ok) {
-      continue;
-    }
-    granted.push({
-      couponCode: code,
-      idempotent: Boolean(claim.idempotent)
-    });
-  }
-  return granted;
-}
+// ensureCouponTemplate / grantExclusiveCouponsForUser 已迁至 services/coupon/exclusive-grant.service.js（M3 Round D.3a）
 
 async function buildDispatchDecision(lat, lng) {
   const selection = await selectWarehouseByRules(lat, lng);
@@ -927,91 +782,8 @@ async function buildDispatchDecision(lat, lng) {
 
 // toOrderResponse + toAfterSaleResponse + computeDeliveryProgress 已迁至 services/{order,aftersale}/presenter.js（M3 Round A）
 
-function calculateMemberRewardPoints(order) {
-  const amount = Number(order?.summary?.totalAmount || 0);
-  if (!Number.isFinite(amount) || amount <= 0 || MEMBER_POINTS_PER_CNY <= 0) {
-    return 0;
-  }
-  return Math.max(1, Math.floor(amount * MEMBER_POINTS_PER_CNY));
-}
-
-function shouldIssueDelayCompensationCoupon(order) {
-  const paidAt = Number(order?.paidAt || 0);
-  const completedAt = Number(order?.completedAt || 0);
-  const promisedEtaMinutes = Number(order?.summary?.etaMinutes || 0);
-  if (!Number.isFinite(paidAt) || !Number.isFinite(completedAt) || paidAt <= 0 || completedAt <= paidAt) {
-    return false;
-  }
-  if (!Number.isFinite(promisedEtaMinutes) || promisedEtaMinutes <= 0) {
-    return false;
-  }
-  const actualMinutes = Math.ceil((completedAt - paidAt) / 60000);
-  return actualMinutes > promisedEtaMinutes + DELIVERY_DELAY_COMPENSATION_THRESHOLD_MINUTES;
-}
-
-function issueMemberRewardForCompletedOrder(order, operator = "system") {
-  if (!order || !order.orderId) {
-    return { rewarded: false, reason: "INVALID_ORDER" };
-  }
-  if (order.memberRewardIssued) {
-    return { rewarded: false, idempotent: true, reason: "ALREADY_REWARDED", order };
-  }
-  const userId = String(order.customerId || order?.summary?.coupon?.userId || "").trim();
-  if (!userId) {
-    return { rewarded: false, reason: "NO_CUSTOMER" };
-  }
-  const rewardPoints = calculateMemberRewardPoints(order);
-  if (rewardPoints <= 0) {
-    return { rewarded: false, reason: "ZERO_POINTS" };
-  }
-
-  const statsResult = recordMemberOrderCompletion({
-    userId,
-    orderId: order.orderId,
-    amount: Number(order?.summary?.totalAmount || 0),
-    completedAt: Number(order.completedAt || Date.now())
-  });
-  if (!statsResult.ok) {
-    return { rewarded: false, reason: statsResult.code, error: statsResult };
-  }
-
-  const adjustResult = adjustMemberPoints({
-    userId,
-    delta: rewardPoints,
-    reason: "ORDER_COMPLETED_REWARD",
-    sourceType: "ORDER",
-    sourceId: order.orderId,
-    operator
-  });
-  if (!adjustResult.ok) {
-    return { rewarded: false, reason: adjustResult.code, error: adjustResult };
-  }
-  const benefitsSnapshot = getMemberBenefitsSnapshot(userId);
-  const exclusiveCodes = Array.isArray(benefitsSnapshot?.benefits?.exclusiveCouponCodes)
-    ? benefitsSnapshot.benefits.exclusiveCouponCodes
-    : [];
-  const levelGrantedCoupons = grantExclusiveCouponsForUser(userId, exclusiveCodes);
-  const delayCompensationGrantedCoupons = shouldIssueDelayCompensationCoupon(order)
-    ? grantExclusiveCouponsForUser(userId, [DELIVERY_DELAY_COMPENSATION_COUPON_CODE])
-    : [];
-
-  const markReward = markOrderMemberRewardIssued(order.orderId, {
-    userId,
-    points: rewardPoints
-  });
-  if (!markReward.ok) {
-    return { rewarded: false, reason: markReward.code, error: markReward };
-  }
-
-  return {
-    rewarded: true,
-    points: rewardPoints,
-    profile: adjustResult.profile,
-    levelGrantedCoupons,
-    delayCompensationGrantedCoupons,
-    order: markReward.order
-  };
-}
+// calculateMemberRewardPoints / shouldIssueDelayCompensationCoupon / issueMemberRewardForCompletedOrder
+// 已迁至 services/order/fulfillment.service.js（M3 Round D.3a）
 
 // V2 重构 M3 Round D.2：以下 helper 全部已迁出 server.js
 //   deductStockForOrder + restoreStockForDraft → services/inventory/stock-settle.service.js
@@ -1019,35 +791,7 @@ function issueMemberRewardForCompletedOrder(order, operator = "system") {
 //   splitCartItemsByWarehouse → services/trade/trade.service.js
 //   quoteOrderForAssignedWarehouse → services/order/order.service.js
 
-function ensureStockDeductedBeforePay(orderId) {
-  const order = getOrder(orderId);
-  if (!order) {
-    return { ok: false, httpStatus: 404, code: "ORDER_NOT_FOUND", message: "订单不存在" };
-  }
-  if (order.status !== "PENDING_PAYMENT") {
-    return { ok: true };
-  }
-  if (order.stockDeductPolicy !== "PAY" || order.stockDeducted) {
-    return { ok: true };
-  }
-  if (order.payExpireAt <= Date.now()) {
-    return { ok: false, httpStatus: 400, code: "PAYMENT_EXPIRED", message: "支付超时，请重新下单" };
-  }
-
-  const deductResult = deductStockForOrder(order);
-  if (!deductResult.ok) {
-    return {
-      ok: false,
-      httpStatus: 409,
-      code: deductResult.code,
-      message: deductResult.message
-    };
-  }
-  order.stockDeducted = true;
-  order.stockDeductedAt = Date.now();
-  releaseStockLock(orderId);
-  return { ok: true };
-}
+// ensureStockDeductedBeforePay 已迁至 services/inventory/stock-settle.service.js（M3 Round D.3a）
 
 // runOrderTimeoutSweep 已迁至 services/order/state-machine.service.js（M3 Round D.1 commit 2）
 

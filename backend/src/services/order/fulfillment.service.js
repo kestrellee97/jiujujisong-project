@@ -23,11 +23,26 @@ import {
   validateOrderExists
 } from "./state-machine.service.js";
 // D.1 commit 3：runDispatchTimeoutReassignSweep 搬入；依赖跨服务 helper
-import { DISPATCH_WAITING_TIMEOUT_MINUTES } from "../../config/constants.js";
+// D.3a：issueMemberRewardForCompletedOrder 搬入（doc 写"私有 helper" 但实际 2 调用方跨 D.3/M4，必须 export）
+import {
+  DELIVERY_DELAY_COMPENSATION_COUPON_CODE,
+  DELIVERY_DELAY_COMPENSATION_THRESHOLD_MINUTES,
+  DISPATCH_WAITING_TIMEOUT_MINUTES,
+  MEMBER_POINTS_PER_CNY
+} from "../../config/constants.js";
 import { logInfo } from "../../logger.js";
-import { listDispatchTimeoutOrders } from "./order.service.js";
+import {
+  adjustMemberPoints,
+  getMemberBenefitsSnapshot,
+  recordMemberOrderCompletion
+} from "../../member.js";
+import {
+  listDispatchTimeoutOrders,
+  markOrderMemberRewardIssued
+} from "./order.service.js";
 import { broadcastOrderUpdate } from "./presenter.js";
 import { pickRiderForTimeoutDispatch } from "../dispatch/capacity.service.js";
+import { grantExclusiveCouponsForUser } from "../coupon/exclusive-grant.service.js";
 
 function now() {
   return Date.now();
@@ -330,5 +345,96 @@ export function runDispatchTimeoutReassignSweep({
     timeoutMinutes: resolvedTimeoutMinutes,
     dryRun: Boolean(dryRun),
     summary
+  };
+}
+
+// V2 重构 M3 Round D.3a：completed-order 会员积分 + 等级专属券发放
+// 来源：server.js L930-936 calculateMemberRewardPoints / L938-950 shouldIssueDelayCompensationCoupon /
+//       L952-1014 issueMemberRewardForCompletedOrder（逐字搬迁）
+// 调用方：/api/order/fulfill/complete（D.3a-2 搬走）+ /api/dispatch/stage 的 DELIVERED 分支（D.4/M4 territory）
+
+function calculateMemberRewardPoints(order) {
+  const amount = Number(order?.summary?.totalAmount || 0);
+  if (!Number.isFinite(amount) || amount <= 0 || MEMBER_POINTS_PER_CNY <= 0) {
+    return 0;
+  }
+  return Math.max(1, Math.floor(amount * MEMBER_POINTS_PER_CNY));
+}
+
+function shouldIssueDelayCompensationCoupon(order) {
+  const paidAt = Number(order?.paidAt || 0);
+  const completedAt = Number(order?.completedAt || 0);
+  const promisedEtaMinutes = Number(order?.summary?.etaMinutes || 0);
+  if (!Number.isFinite(paidAt) || !Number.isFinite(completedAt) || paidAt <= 0 || completedAt <= paidAt) {
+    return false;
+  }
+  if (!Number.isFinite(promisedEtaMinutes) || promisedEtaMinutes <= 0) {
+    return false;
+  }
+  const actualMinutes = Math.ceil((completedAt - paidAt) / 60000);
+  return actualMinutes > promisedEtaMinutes + DELIVERY_DELAY_COMPENSATION_THRESHOLD_MINUTES;
+}
+
+export function issueMemberRewardForCompletedOrder(order, operator = "system") {
+  if (!order || !order.orderId) {
+    return { rewarded: false, reason: "INVALID_ORDER" };
+  }
+  if (order.memberRewardIssued) {
+    return { rewarded: false, idempotent: true, reason: "ALREADY_REWARDED", order };
+  }
+  const userId = String(order.customerId || order?.summary?.coupon?.userId || "").trim();
+  if (!userId) {
+    return { rewarded: false, reason: "NO_CUSTOMER" };
+  }
+  const rewardPoints = calculateMemberRewardPoints(order);
+  if (rewardPoints <= 0) {
+    return { rewarded: false, reason: "ZERO_POINTS" };
+  }
+
+  const statsResult = recordMemberOrderCompletion({
+    userId,
+    orderId: order.orderId,
+    amount: Number(order?.summary?.totalAmount || 0),
+    completedAt: Number(order.completedAt || Date.now())
+  });
+  if (!statsResult.ok) {
+    return { rewarded: false, reason: statsResult.code, error: statsResult };
+  }
+
+  const adjustResult = adjustMemberPoints({
+    userId,
+    delta: rewardPoints,
+    reason: "ORDER_COMPLETED_REWARD",
+    sourceType: "ORDER",
+    sourceId: order.orderId,
+    operator
+  });
+  if (!adjustResult.ok) {
+    return { rewarded: false, reason: adjustResult.code, error: adjustResult };
+  }
+  const benefitsSnapshot = getMemberBenefitsSnapshot(userId);
+  const exclusiveCodes = Array.isArray(benefitsSnapshot?.benefits?.exclusiveCouponCodes)
+    ? benefitsSnapshot.benefits.exclusiveCouponCodes
+    : [];
+  const levelGrantedCoupons = grantExclusiveCouponsForUser(userId, exclusiveCodes);
+  const delayCompensationGrantedCoupons = shouldIssueDelayCompensationCoupon(order)
+    ? grantExclusiveCouponsForUser(userId, [DELIVERY_DELAY_COMPENSATION_COUPON_CODE])
+    : [];
+
+  const markReward = markOrderMemberRewardIssued(order.orderId, {
+    userId,
+    points: rewardPoints
+  });
+  if (!markReward.ok) {
+    return { rewarded: false, reason: markReward.code, error: markReward };
+  }
+
+  return {
+    rewarded: true,
+    points: rewardPoints,
+    profile: adjustResult.profile,
+    levelGrantedCoupons,
+    delayCompensationGrantedCoupons,
+    order: markReward.order
   };
 }
