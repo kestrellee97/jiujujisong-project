@@ -22,6 +22,12 @@ import {
   ensureTransitionAllowed,
   validateOrderExists
 } from "./state-machine.service.js";
+// D.1 commit 3：runDispatchTimeoutReassignSweep 搬入；依赖跨服务 helper
+import { DISPATCH_WAITING_TIMEOUT_MINUTES } from "../../config/constants.js";
+import { logInfo } from "../../logger.js";
+import { listDispatchTimeoutOrders } from "./order.service.js";
+import { broadcastOrderUpdate } from "./presenter.js";
+import { pickRiderForTimeoutDispatch } from "../dispatch/capacity.service.js";
 
 function now() {
   return Date.now();
@@ -236,4 +242,93 @@ export function updateRiderLocation(orderId, location) {
   }
   orders.set(orderId, order);
   return { ok: true, order };
+}
+
+// V2 重构 M3 Round D.1 commit 3：sweeper runFn 迁入
+// 来源：server.js L1590-1674 runDispatchTimeoutReassignSweep（逐字搬迁）
+// 注：doc 说 dispatch 域 M4 才拆，本轮 M3 临时放 fulfillment（与 reassignDispatch 同位）
+export function runDispatchTimeoutReassignSweep({
+  timeoutMinutes = DISPATCH_WAITING_TIMEOUT_MINUTES,
+  limit = 50,
+  trigger = "manual",
+  dryRun = false
+} = {}) {
+  const resolvedTimeoutMinutesRaw = Number(timeoutMinutes);
+  const resolvedTimeoutMinutes = Number.isFinite(resolvedTimeoutMinutesRaw)
+    ? Math.max(0, resolvedTimeoutMinutesRaw)
+    : DISPATCH_WAITING_TIMEOUT_MINUTES;
+  const candidates = listDispatchTimeoutOrders({ timeoutMinutes: resolvedTimeoutMinutes, limit });
+  const summary = {
+    scanned: candidates.length,
+    reassigned: 0,
+    capacityBlocked: 0,
+    failed: 0,
+    items: []
+  };
+
+  for (const order of candidates) {
+    const rider = pickRiderForTimeoutDispatch({ orderId: order.orderId });
+    if (!rider) {
+      summary.capacityBlocked += 1;
+      summary.items.push({
+        orderId: order.orderId,
+        result: "capacity_blocked",
+        reason: "NO_RIDER_SLOT_AVAILABLE"
+      });
+      continue;
+    }
+
+    if (dryRun) {
+      summary.items.push({
+        orderId: order.orderId,
+        result: "dry_run_candidate",
+        riderId: rider.riderId,
+        riderName: rider.riderName
+      });
+      continue;
+    }
+
+    const reassignResult = reassignDispatch(
+      order.orderId,
+      {
+        riderId: rider.riderId,
+        riderName: rider.riderName
+      },
+      `AUTO_TIMEOUT_${Math.max(0, Math.trunc(resolvedTimeoutMinutes))}MIN`
+    );
+    if (!reassignResult.ok) {
+      summary.failed += 1;
+      summary.items.push({
+        orderId: order.orderId,
+        result: "failed",
+        code: reassignResult.code,
+        message: reassignResult.message
+      });
+      continue;
+    }
+    summary.reassigned += 1;
+    summary.items.push({
+      orderId: order.orderId,
+      result: "reassigned",
+      riderId: rider.riderId,
+      riderName: rider.riderName
+    });
+    broadcastOrderUpdate(reassignResult.order, "dispatch_timeout_auto_reassigned");
+  }
+
+  logInfo("dispatch.timeout_reassign_sweep", {
+    trigger,
+    dryRun: Boolean(dryRun),
+    timeoutMinutes: resolvedTimeoutMinutes,
+    scanned: summary.scanned,
+    reassigned: summary.reassigned,
+    capacityBlocked: summary.capacityBlocked,
+    failed: summary.failed
+  });
+  return {
+    trigger,
+    timeoutMinutes: resolvedTimeoutMinutes,
+    dryRun: Boolean(dryRun),
+    summary
+  };
 }

@@ -182,10 +182,11 @@ import {
   requestAfterSaleRefund,
   reviewAfterSaleTicket
 } from "./services/aftersale/aftersale.service.js";
-// V2 重构 M3 Round C.4：fulfillment 域抽出
+// V2 重构 M3 Round C.4 / D.1：fulfillment 域抽出（+ D.1 commit 3 加 runDispatchTimeoutReassignSweep）
 import {
   acceptDispatch,
   reassignDispatch,
+  runDispatchTimeoutReassignSweep,
   updateDeliveryStage,
   updateRiderLocation
 } from "./services/order/fulfillment.service.js";
@@ -1457,91 +1458,7 @@ function ensureStockDeductedBeforePay(orderId) {
 
 // runOrderTimeoutSweep 已迁至 services/order/state-machine.service.js（M3 Round D.1 commit 2）
 
-function runDispatchTimeoutReassignSweep({
-  timeoutMinutes = DISPATCH_WAITING_TIMEOUT_MINUTES,
-  limit = 50,
-  trigger = "manual",
-  dryRun = false
-} = {}) {
-  const resolvedTimeoutMinutesRaw = Number(timeoutMinutes);
-  const resolvedTimeoutMinutes = Number.isFinite(resolvedTimeoutMinutesRaw)
-    ? Math.max(0, resolvedTimeoutMinutesRaw)
-    : DISPATCH_WAITING_TIMEOUT_MINUTES;
-  const candidates = listDispatchTimeoutOrders({ timeoutMinutes: resolvedTimeoutMinutes, limit });
-  const summary = {
-    scanned: candidates.length,
-    reassigned: 0,
-    capacityBlocked: 0,
-    failed: 0,
-    items: []
-  };
-
-  for (const order of candidates) {
-    const rider = pickRiderForTimeoutDispatch({ orderId: order.orderId });
-    if (!rider) {
-      summary.capacityBlocked += 1;
-      summary.items.push({
-        orderId: order.orderId,
-        result: "capacity_blocked",
-        reason: "NO_RIDER_SLOT_AVAILABLE"
-      });
-      continue;
-    }
-
-    if (dryRun) {
-      summary.items.push({
-        orderId: order.orderId,
-        result: "dry_run_candidate",
-        riderId: rider.riderId,
-        riderName: rider.riderName
-      });
-      continue;
-    }
-
-    const reassignResult = reassignDispatch(
-      order.orderId,
-      {
-        riderId: rider.riderId,
-        riderName: rider.riderName
-      },
-      `AUTO_TIMEOUT_${Math.max(0, Math.trunc(resolvedTimeoutMinutes))}MIN`
-    );
-    if (!reassignResult.ok) {
-      summary.failed += 1;
-      summary.items.push({
-        orderId: order.orderId,
-        result: "failed",
-        code: reassignResult.code,
-        message: reassignResult.message
-      });
-      continue;
-    }
-    summary.reassigned += 1;
-    summary.items.push({
-      orderId: order.orderId,
-      result: "reassigned",
-      riderId: rider.riderId,
-      riderName: rider.riderName
-    });
-    broadcastOrderUpdate(reassignResult.order, "dispatch_timeout_auto_reassigned");
-  }
-
-  logInfo("dispatch.timeout_reassign_sweep", {
-    trigger,
-    dryRun: Boolean(dryRun),
-    timeoutMinutes: resolvedTimeoutMinutes,
-    scanned: summary.scanned,
-    reassigned: summary.reassigned,
-    capacityBlocked: summary.capacityBlocked,
-    failed: summary.failed
-  });
-  return {
-    trigger,
-    timeoutMinutes: resolvedTimeoutMinutes,
-    dryRun: Boolean(dryRun),
-    summary
-  };
-}
+// runDispatchTimeoutReassignSweep 已迁至 services/order/fulfillment.service.js（M3 Round D.1 commit 3）
 
 async function runRefundReconcileSweep({
   limit = 50,
