@@ -222,7 +222,6 @@ import {
 import {
   countActiveOrdersByWarehouse,
   countOrdersByCustomer,
-  countRiderActiveOrders,
   findOrderByReservationToken,
   getOrder,
   listDispatchTimeoutOrders,
@@ -233,10 +232,14 @@ import {
   normalizeItems,
   validateAndPriceOrder
 } from "./services/order/order.service.js";
-// V2 重构 M3 Round C.2：dispatch/risk/marketing 域临时占位（M4/M5 在本 service 内深化）
+// V2 重构 M3 Round C.2 / D.1：dispatch/risk/marketing 域临时占位（M4/M5 在本 service 内深化）
 import {
   calcAdjustedEta,
+  ensureRiderCapacityAvailable,
   getWarehouseCapacityStatus,
+  listRiderWorkloads,
+  pickRiderForTimeoutDispatch,
+  riders,
   selectWarehouseByRules
 } from "./services/dispatch/capacity.service.js";
 import {
@@ -247,6 +250,9 @@ import {
   applyMarketingDiscountToSummary,
   normalizeChannelCode
 } from "./services/marketing/pricing.service.js";
+// V2 重构 M3 Round D.1：inventory + aftersale-refund-ledger 占位
+import { settleInventoryForCancelledOrder } from "./services/inventory/stock-settle.service.js";
+import { recordRefundFinanceLedger } from "./services/aftersale/refund-ledger.service.js";
 import { getRouteEstimate } from "./route.js";
 // V2 重构 M1 Round 3：基础设施层 import
 import { attachRealtimeServer, broadcastToOrderSubscribers } from "./realtime/ws-server.js";
@@ -290,11 +296,7 @@ const EXCLUSIVE_COUPON_DEFS = {
   }
 };
 // STOCK_DEDUCT_POLICY / RIDER_MAX_ACTIVE_ORDERS / DISPATCH_* 已抽至 config/constants.js
-const riders = [
-  { riderId: "rider_001", riderName: "张三", phone: "13800000001", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS },
-  { riderId: "rider_002", riderName: "李四", phone: "13800000002", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS },
-  { riderId: "rider_003", riderName: "王五", phone: "13800000003", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS }
-];
+// riders fixture 已迁至 services/dispatch/capacity.service.js（M3 Round D.1）
 // wsClients 已迁至 realtime/ws-server.js（M1 Round 3 私有持有）
 const inFlightRefundRequests = new Set();
 // AFTERSALE_* / OPS_MONITOR_* 已抽至 config/constants.js
@@ -739,76 +741,8 @@ async function findBestWarehouse(lat, lng) {
 
 // selectWarehouseByRules / getWarehouseCapacityStatus 已迁至 services/dispatch/capacity.service.js（M3 Round C.2，M4 深化）
 
-function getRiderMaxInFlight(rider) {
-  const configured = Number(rider?.maxInFlight || RIDER_MAX_ACTIVE_ORDERS);
-  return Math.max(1, Number.isFinite(configured) ? configured : RIDER_MAX_ACTIVE_ORDERS);
-}
-
-function buildRiderWorkload(rider, { excludeOrderId = "" } = {}) {
-  const activeOrderCount = countRiderActiveOrders(String(rider?.riderId || ""), { excludeOrderId });
-  const maxInFlight = getRiderMaxInFlight(rider);
-  return {
-    riderId: String(rider?.riderId || ""),
-    riderName: String(rider?.riderName || ""),
-    active: Boolean(rider?.active),
-    maxInFlight,
-    activeOrderCount,
-    availableSlots: Math.max(0, maxInFlight - activeOrderCount)
-  };
-}
-
-function listRiderWorkloads({ excludeOrderId = "", includeInactive = false } = {}) {
-  return riders
-    .filter((rider) => (includeInactive ? true : rider.active !== false))
-    .map((rider) => buildRiderWorkload(rider, { excludeOrderId }))
-    .sort((a, b) => {
-      const activeDiff = Number(a.activeOrderCount || 0) - Number(b.activeOrderCount || 0);
-      if (activeDiff !== 0) {
-        return activeDiff;
-      }
-      return String(a.riderId || "").localeCompare(String(b.riderId || ""));
-    });
-}
-
-function ensureRiderCapacityAvailable({ riderId, orderId = "" }) {
-  const normalizedRiderId = String(riderId || "").trim();
-  if (!normalizedRiderId) {
-    return {
-      ok: false,
-      code: "INVALID_RIDER",
-      message: "缺少骑手信息"
-    };
-  }
-  const rider = riders.find((item) => item.riderId === normalizedRiderId);
-  if (!rider || rider.active === false) {
-    return {
-      ok: false,
-      code: "RIDER_NOT_AVAILABLE",
-      message: "骑手不存在或不可用"
-    };
-  }
-  const workload = buildRiderWorkload(rider, { excludeOrderId: orderId });
-  if (workload.activeOrderCount >= workload.maxInFlight) {
-    return {
-      ok: false,
-      code: "RIDER_CAPACITY_EXCEEDED",
-      message: `骑手在途单已达上限(${workload.maxInFlight})`,
-      workload
-    };
-  }
-  return {
-    ok: true,
-    rider,
-    workload
-  };
-}
-
-function pickRiderForTimeoutDispatch({ orderId = "" } = {}) {
-  const workloads = listRiderWorkloads({ excludeOrderId: orderId, includeInactive: false }).filter(
-    (item) => item.availableSlots > 0
-  );
-  return workloads[0] || null;
-}
+// getRiderMaxInFlight / buildRiderWorkload / listRiderWorkloads / ensureRiderCapacityAvailable /
+// pickRiderForTimeoutDispatch 已迁至 services/dispatch/capacity.service.js（M3 Round D.1）
 
 function recordPaymentFinanceLedger({ order, transactionId, source = "payment_callback" }) {
   if (!order?.orderId || !transactionId) {
@@ -874,38 +808,7 @@ function recordPaidChannelEvent(order, { source = "payment", traceId = "", trans
   return event;
 }
 
-function recordRefundFinanceLedger({
-  ticket,
-  source = "refund_callback",
-  channel = "WECHAT_PAY",
-  refundId = "",
-  channelRefundNo = ""
-}) {
-  if (!ticket?.afterSaleId) {
-    return { ok: false, code: "INVALID_REFUND_LEDGER_REQUEST" };
-  }
-  const amount = Number(ticket.refundRequestedAmount || ticket.approvedAmount || ticket.requestedAmount || 0);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, code: "INVALID_FINANCE_AMOUNT" };
-  }
-  const normalizedRefundId = String(refundId || ticket.refundId || "").trim();
-  const eventKey = `refund:${ticket.afterSaleId}:${normalizedRefundId || "MANUAL"}`;
-  return recordRefundLedger({
-    eventKey,
-    orderId: ticket.orderId,
-    afterSaleId: ticket.afterSaleId,
-    refundId: normalizedRefundId,
-    amount,
-    channel,
-    occurredAt: Number(ticket.refundDoneAt || Date.now()),
-    operator: source,
-    note: "售后退款出账",
-    meta: {
-      channelRefundNo: String(channelRefundNo || ticket.channelRefundNo || ""),
-      refundStatus: String(ticket.refundStatus || "")
-    }
-  });
-}
+// recordRefundFinanceLedger 已迁至 services/aftersale/refund-ledger.service.js（M3 Round D.1）
 
 // calcAdjustedEta 已迁至 services/dispatch/capacity.service.js（M3 Round C.2，M4 深化）
 // hitBlockedAddressKeyword / evaluateRiskForOrderRequest 已迁至 services/risk/order-risk.service.js（M3 Round C.2，M5/M7 深化）
@@ -1123,19 +1026,7 @@ function deductStockForOrder(order) {
   return { ok: true };
 }
 
-function restoreStockForOrder(order) {
-  if (!order || order.stockRestored || !order.stockDeducted) {
-    return;
-  }
-  const warehouseItems = catalogByWarehouse[order.warehouseId] || [];
-  for (const line of order.items || []) {
-    const sku = warehouseItems.find((item) => item.skuId === line.skuId);
-    if (sku) {
-      sku.stock += line.qty;
-    }
-  }
-  markOrderStockRestored(order.orderId);
-}
+// restoreStockForOrder 已迁至 services/inventory/stock-settle.service.js（M3 Round D.1，作为 settleInventoryForCancelledOrder 私有依赖）
 
 function restoreStockForDraft({ warehouseId, items = [] }) {
   const warehouseItems = catalogByWarehouse[String(warehouseId || "")] || [];
@@ -1147,16 +1038,7 @@ function restoreStockForDraft({ warehouseId, items = [] }) {
   }
 }
 
-function settleInventoryForCancelledOrder(order) {
-  if (!order) {
-    return;
-  }
-  releaseStockLock(order.orderId);
-  releaseCouponForOrder(order.orderId, order.cancelReason || "ORDER_CANCELLED");
-  if (order.stockDeducted) {
-    restoreStockForOrder(order);
-  }
-}
+// settleInventoryForCancelledOrder 已迁至 services/inventory/stock-settle.service.js（M3 Round D.1）
 
 function nextTradeNo() {
   return `trd_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
