@@ -171,24 +171,14 @@ import {
   acceptDispatch,
   appendRefundReconcileRun,
   cancelOrder,
-  countOrdersByCustomer,
-  countRiderActiveOrders,
   createAfterSaleTicket,
   expirePendingPaymentOrders,
-  findOrderByReservationToken,
   getAfterSaleTicket,
-  getOrder,
   listRefundReconcileCandidates,
   listRefundReconcileRuns,
   listAfterSaleTickets,
   listAfterSaleTicketsForAnalytics,
-  listDispatchTimeoutOrders,
-  listOrders,
-  listOrdersForAnalytics,
-  countActiveOrdersByWarehouse,
-  markOrderStockRestored,
   markOrderCompleted,
-  markOrderMemberRewardIssued,
   markOrderFulfilling,
   markOrderPaid,
   setOrderStatusTransitionGuard,
@@ -212,6 +202,35 @@ import {
   markReservationUsed,
   releaseStockLock
 } from "./services/order/reservation.service.js";
+// V2 重构 M3 Round C.2：order service 抽出（含 validateAndPriceOrder + normalizeItems）
+import {
+  countActiveOrdersByWarehouse,
+  countOrdersByCustomer,
+  countRiderActiveOrders,
+  findOrderByReservationToken,
+  getOrder,
+  listDispatchTimeoutOrders,
+  listOrders,
+  listOrdersForAnalytics,
+  markOrderMemberRewardIssued,
+  markOrderStockRestored,
+  normalizeItems,
+  validateAndPriceOrder
+} from "./services/order/order.service.js";
+// V2 重构 M3 Round C.2：dispatch/risk/marketing 域临时占位（M4/M5 在本 service 内深化）
+import {
+  calcAdjustedEta,
+  getWarehouseCapacityStatus,
+  selectWarehouseByRules
+} from "./services/dispatch/capacity.service.js";
+import {
+  evaluateRiskForOrderRequest,
+  hitBlockedAddressKeyword
+} from "./services/risk/order-risk.service.js";
+import {
+  applyMarketingDiscountToSummary,
+  normalizeChannelCode
+} from "./services/marketing/pricing.service.js";
 import { getRouteEstimate } from "./route.js";
 // V2 重构 M1 Round 3：基础设施层 import
 import { attachRealtimeServer, broadcastToOrderSubscribers } from "./realtime/ws-server.js";
@@ -1015,17 +1034,7 @@ function buildOpsDashboardOverview({
 
 // parseLatLng 已抽至 lbs.js（M2 Round A）
 
-function normalizeItems(items) {
-  if (!Array.isArray(items) || items.length === 0) {
-    return [];
-  }
-  return items
-    .map((line) => ({
-      skuId: String(line?.skuId || "").trim(),
-      qty: Number(line?.qty || 0)
-    }))
-    .filter((line) => line.skuId && line.qty > 0);
-}
+// normalizeItems 已迁至 services/order/order.service.js（M3 Round C.2）
 
 // attachAvailableStock 已迁至 routes/catalog.routes.js（M2 Round C）
 
@@ -1036,69 +1045,7 @@ async function findBestWarehouse(lat, lng) {
 
 // canFulfillAllItems 已迁至 services/order/reservation.service.js（M3 Round C.1）
 
-async function selectWarehouseByRules(lat, lng, normalizedItems = []) {
-  const rawCandidates = warehouses.filter((wh) => isWithinServiceArea(wh, lat, lng));
-  if (rawCandidates.length === 0) {
-    return {
-      rawCandidates,
-      withinDistanceCandidates: [],
-      stockMatchedCandidates: [],
-      best: null
-    };
-  }
-
-  const scored = await Promise.all(
-    rawCandidates.map(async (warehouse) => {
-      const route = await getRouteEstimate(warehouse, lat, lng);
-      return { warehouse, route };
-    })
-  );
-
-  const withinDistanceCandidates = scored.filter(
-    (candidate) => Number(candidate.route.distanceKm) <= MAX_DELIVERY_DISTANCE_KM
-  );
-  withinDistanceCandidates.sort((a, b) => a.route.etaMinutes - b.route.etaMinutes);
-
-  const stockMatchedCandidates =
-    normalizedItems.length > 0
-      ? withinDistanceCandidates.filter((candidate) =>
-          canFulfillAllItems(candidate.warehouse.id, normalizedItems)
-        )
-      : withinDistanceCandidates;
-
-  return {
-    rawCandidates,
-    withinDistanceCandidates,
-    stockMatchedCandidates,
-    best: stockMatchedCandidates[0] || null
-  };
-}
-
-function getWarehouseCapacityStatus(warehouseId = "") {
-  const activeOrderCount = countActiveOrdersByWarehouse(warehouseId);
-  if (activeOrderCount >= WAREHOUSE_SATURATED_ORDER_THRESHOLD) {
-    return {
-      status: "SATURATED",
-      activeOrderCount,
-      etaMultiplier: 1.5,
-      tip: "当前运力紧张，送达时效会有明显波动"
-    };
-  }
-  if (activeOrderCount >= WAREHOUSE_BUSY_ORDER_THRESHOLD) {
-    return {
-      status: "BUSY",
-      activeOrderCount,
-      etaMultiplier: 1.25,
-      tip: "当前仓配送繁忙，预计送达会稍有延迟"
-    };
-  }
-  return {
-    status: "NORMAL",
-    activeOrderCount,
-    etaMultiplier: 1,
-    tip: "当前运力充足"
-  };
-}
+// selectWarehouseByRules / getWarehouseCapacityStatus 已迁至 services/dispatch/capacity.service.js（M3 Round C.2，M4 深化）
 
 function getRiderMaxInFlight(rider) {
   const configured = Number(rider?.maxInFlight || RIDER_MAX_ACTIVE_ORDERS);
@@ -1268,117 +1215,9 @@ function recordRefundFinanceLedger({
   });
 }
 
-function calcAdjustedEta(baseEtaMinutes, etaMultiplier = 1) {
-  const eta = Number(baseEtaMinutes || 0);
-  const multiplier = Number(etaMultiplier || 1);
-  if (!Number.isFinite(eta) || eta <= 0) {
-    return 0;
-  }
-  return Math.max(1, Math.ceil(eta * Math.max(1, multiplier)));
-}
-
-function hitBlockedAddressKeyword(addressText = "") {
-  const text = String(addressText || "").trim();
-  if (!text) {
-    return "";
-  }
-  return ADDRESS_BLOCKED_KEYWORDS.find((kw) => text.includes(kw)) || "";
-}
-
-function normalizeChannelCode(channelCode = "") {
-  const normalized = String(channelCode || "")
-    .trim()
-    .toUpperCase();
-  return normalized || "DIRECT";
-}
-
-function applyMarketingDiscountToSummary({
-  summary,
-  warehouse,
-  userId = "",
-  hasCoupon = false
-}) {
-  const baseOriginal = Number(summary?.originalTotalAmount || 0);
-  const couponDiscountAmount = Number(summary?.discountAmount || 0);
-  const matched = resolveBestFullReductionRule({
-    amount: baseOriginal,
-    city: warehouse?.city || "",
-    warehouseId: warehouse?.id || "",
-    at: Date.now()
-  });
-  let marketingDiscountAmount = 0;
-  if (matched && (!hasCoupon || matched.stackableWithCoupon)) {
-    marketingDiscountAmount = Math.min(
-      Math.max(0, baseOriginal - couponDiscountAmount),
-      Number(matched.discountAmount || 0)
-    );
-  }
-  const totalDiscountAmount = Number((couponDiscountAmount + marketingDiscountAmount).toFixed(2));
-  const totalAmount = Number(Math.max(0, baseOriginal - totalDiscountAmount).toFixed(2));
-  const marketingTags = [];
-  if (matched && marketingDiscountAmount > 0) {
-    marketingTags.push({
-      type: "FULL_REDUCTION",
-      ruleId: matched.ruleId,
-      name: matched.name,
-      discountAmount: marketingDiscountAmount
-    });
-  }
-  return {
-    ...summary,
-    discountAmount: totalDiscountAmount,
-    totalAmount,
-    couponDiscountAmount: Number(couponDiscountAmount.toFixed(2)),
-    marketingDiscountAmount: Number(marketingDiscountAmount.toFixed(2)),
-    marketingTags,
-    channelCode: normalizeChannelCode(summary?.channelCode || ""),
-    pricingVersion: "v3.marketing_risk"
-  };
-}
-
-function evaluateRiskForOrderRequest({
-  userId,
-  warehouse,
-  userAgeConfirmed,
-  userAge = 0,
-  realNameVerified = false,
-  deviceFingerprint = ""
-}) {
-  if (!userAgeConfirmed) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: {
-        code: "AGE_CONFIRM_REQUIRED",
-        message: "请先确认已满 18 周岁"
-      }
-    };
-  }
-  const risk = evaluateOrderRisk({
-    userId,
-    deviceFingerprint,
-    realNameVerified,
-    userAge,
-    city: warehouse?.city || "",
-    currentHour: new Date().getHours()
-  });
-  if (!risk.allowed) {
-    return {
-      ok: false,
-      httpStatus: 403,
-      error: {
-        code: risk.code || "RISK_BLOCKED",
-        message: risk.message || "订单触发风控限制",
-        riskScore: risk.riskScore,
-        riskTags: risk.tags || []
-      }
-    };
-  }
-  return {
-    ok: true,
-    risk
-  };
-}
+// calcAdjustedEta 已迁至 services/dispatch/capacity.service.js（M3 Round C.2，M4 深化）
+// hitBlockedAddressKeyword / evaluateRiskForOrderRequest 已迁至 services/risk/order-risk.service.js（M3 Round C.2，M5/M7 深化）
+// normalizeChannelCode / applyMarketingDiscountToSummary 已迁至 services/marketing/pricing.service.js（M3 Round C.2，M5 深化）
 
 function ensureCouponTemplate(couponCode) {
   const normalizedCode = String(couponCode || "")
@@ -1480,241 +1319,7 @@ async function buildDispatchDecision(lat, lng) {
   };
 }
 
-async function validateAndPriceOrder({
-  warehouseId,
-  items,
-  userAgeConfirmed,
-  userAge = 0,
-  realNameVerified = false,
-  deviceFingerprint = "",
-  position,
-  selectedAddressText = "",
-  couponCode = "",
-  channelCode = "",
-  userId = ""
-}) {
-  if (!warehouseId || !Array.isArray(items) || items.length === 0 || !position) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: {
-        code: "INVALID_ORDER_REQUEST",
-        message: "warehouseId、items、lat、lng 必填"
-      }
-    };
-  }
-
-  const requestedWarehouse = warehouses.find((wh) => wh.id === warehouseId);
-  if (!requestedWarehouse) {
-    return {
-      ok: false,
-      httpStatus: 404,
-      error: {
-        code: "WAREHOUSE_NOT_FOUND",
-        message: "仓库不存在"
-      }
-    };
-  }
-
-  const normalizedItems = normalizeItems(items);
-  if (normalizedItems.length === 0) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: {
-        code: "INVALID_ITEM",
-        message: "下单商品无效"
-      }
-    };
-  }
-  const blockedKeyword = hitBlockedAddressKeyword(selectedAddressText);
-  if (blockedKeyword) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: {
-        code: "ADDRESS_RISK_BLOCKED",
-        message: `该地址命中禁配规则（${blockedKeyword}），暂不支持酒类配送`
-      }
-    };
-  }
-
-  const selection = await selectWarehouseByRules(position.lat, position.lng, normalizedItems);
-  if (selection.rawCandidates.length > 0 && selection.withinDistanceCandidates.length === 0) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: {
-        code: "OUT_OF_MAX_DISTANCE",
-        message: `可选仓配送距离超过 ${MAX_DELIVERY_DISTANCE_KM}km，暂不支持配送`
-      }
-    };
-  }
-  if (!selection.best) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: {
-        code: "OUT_OF_STOCK",
-        message: "附近可配送仓库存不足，暂无法履约配送"
-      }
-    };
-  }
-
-  const { warehouse, route } = selection.best;
-  const riskResult = evaluateRiskForOrderRequest({
-    userId,
-    warehouse,
-    userAgeConfirmed,
-    userAge,
-    realNameVerified,
-    deviceFingerprint
-  });
-  if (!riskResult.ok) {
-    return {
-      ok: false,
-      httpStatus: riskResult.httpStatus,
-      error: riskResult.error
-    };
-  }
-  const warehouseItems = catalogByWarehouse[warehouse.id] || [];
-  let goodsAmount = 0;
-  const pricedItems = [];
-  const giftItems = [];
-  const addOnOptions = [];
-  const pricingTags = [];
-
-  for (const line of normalizedItems) {
-    const sku = warehouseItems.find((item) => item.skuId === line.skuId);
-    if (!sku) {
-      return {
-        ok: false,
-        httpStatus: 400,
-        error: {
-          code: "INVALID_ITEM",
-          message: `商品无效: ${line.skuId}`
-        }
-      };
-    }
-
-    const resolvedLine = resolveSkuOrderLine({
-      warehouseId: warehouse.id,
-      skuId: line.skuId,
-      qty: line.qty,
-      userId
-    });
-    if (!resolvedLine.ok) {
-      return {
-        ok: false,
-        httpStatus: 400,
-        error: {
-          code: resolvedLine.code,
-          message: resolvedLine.message
-        }
-      };
-    }
-
-    const availableStock = getAvailableStock(warehouse.id, sku.skuId, sku.stock);
-    if (line.qty > availableStock) {
-      return {
-        ok: false,
-        httpStatus: 400,
-        error: {
-          code: "OUT_OF_STOCK",
-          message: `${sku.name} 库存不足，当前可用 ${availableStock}`
-        }
-      };
-    }
-
-    goodsAmount += Number(resolvedLine.line.lineAmount || 0);
-    pricedItems.push({
-      ...resolvedLine.line,
-      qty: line.qty
-    });
-    if (Array.isArray(resolvedLine.extension?.gifts)) {
-      giftItems.push(...resolvedLine.extension.gifts);
-    }
-    if (Array.isArray(resolvedLine.extension?.addOnOptions)) {
-      addOnOptions.push(...resolvedLine.extension.addOnOptions);
-    }
-    if (Array.isArray(resolvedLine.extension?.priceTags)) {
-      pricingTags.push(...resolvedLine.extension.priceTags);
-    }
-  }
-
-  const linearDistanceKm = haversineKm(position.lat, position.lng, warehouse.lat, warehouse.lng);
-  const capacity = getWarehouseCapacityStatus(warehouse.id);
-  const adjustedEtaMinutes = calcAdjustedEta(route.etaMinutes, capacity.etaMultiplier);
-  const deliveryFee = estimateDeliveryFee(route.distanceKm);
-  const originalTotalAmount = goodsAmount + deliveryFee;
-  const couponQuote = quoteCouponDiscount({
-    couponCode,
-    userId,
-    amount: originalTotalAmount
-  });
-  if (!couponQuote.ok) {
-    return {
-      ok: false,
-      httpStatus: 400,
-      error: {
-        code: couponQuote.code,
-        message: couponQuote.message
-      }
-    };
-  }
-  const discountAmount = Number(couponQuote.discountAmount || 0);
-  const normalizedChannelCode = normalizeChannelCode(channelCode);
-  const warehouseSwitched = warehouse.id !== requestedWarehouse.id;
-  const baseSummary = {
-    warehouseId: warehouse.id,
-    goodsAmount,
-    deliveryFee,
-    originalTotalAmount: Number(originalTotalAmount.toFixed(2)),
-    discountAmount,
-    totalAmount: Number(Math.max(0, originalTotalAmount - discountAmount).toFixed(2)),
-    coupon: couponQuote.applied
-      ? {
-          couponCode: String(couponCode || "").trim().toUpperCase(),
-          discountAmount,
-          userId: String(userId || "")
-        }
-      : null,
-    channelCode: normalizedChannelCode,
-    etaMinutes: adjustedEtaMinutes,
-    baseEtaMinutes: route.etaMinutes,
-    capacityStatus: capacity.status,
-    capacityTip: capacity.tip,
-    activeOrderCount: capacity.activeOrderCount,
-    giftItems,
-    addOnOptions,
-    pricingTags,
-    routeProvider: route.provider,
-    routeDistanceKm: Number(route.distanceKm.toFixed(2)),
-    linearDistanceKm: Number(linearDistanceKm.toFixed(2))
-  };
-  const summary = applyMarketingDiscountToSummary({
-    summary: baseSummary,
-    warehouse,
-    userId,
-    hasCoupon: Boolean(baseSummary.coupon)
-  });
-  summary.riskScore = Number(riskResult.risk?.riskScore || 0);
-  summary.riskTags = Array.isArray(riskResult.risk?.tags) ? riskResult.risk.tags : [];
-  summary.riskReviewRequired = Boolean(riskResult.risk?.requiresReview);
-  summary.realNameVerified = Boolean(realNameVerified);
-  summary.deviceFingerprint = String(deviceFingerprint || "");
-
-  return {
-    ok: true,
-    payload: {
-      warehouse,
-      warehouseSwitched,
-      requestedWarehouseId: requestedWarehouse.id,
-      pricedItems,
-      summary
-    }
-  };
-}
+// validateAndPriceOrder 已迁至 services/order/order.service.js（M3 Round C.2）
 
 // toOrderResponse + toAfterSaleResponse + computeDeliveryProgress 已迁至 services/{order,aftersale}/presenter.js（M3 Round A）
 

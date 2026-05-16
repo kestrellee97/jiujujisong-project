@@ -5,6 +5,8 @@ import {
   afterSales,
   refundReconcileRuns
 } from "./services/order/order-store.js";
+// reviewAfterSaleTicket 仍在 order.js 内（C.5 才迁），需要 getOrder 来计算退款上限
+import { getOrder } from "./services/order/order.service.js";
 
 let statusTransitionGuard = null;
 
@@ -43,110 +45,13 @@ function ensureTransitionAllowed(order, toStatus, context = "") {
 
 // cleanupExpiredReservations / getReservedQty / getPaymentLockedQty / getAvailableStock /
 // createReservation / inspectReservation / markReservationUsed / consumeReservation /
-// createOrderFromReservation 已迁至 services/order/reservation.service.js（M3 Round C.1）
-
-export function getOrder(orderId) {
-  return orders.get(orderId) || null;
-}
-
-export function findOrderByReservationToken(reservationToken) {
-  const token = String(reservationToken || "");
-  if (!token) {
-    return null;
-  }
-  for (const order of orders.values()) {
-    if (order.reservationToken === token) {
-      return order;
-    }
-  }
-  return null;
-}
-
-export function listOrders({ status = "", limit = 50 } = {}) {
-  const max = Math.max(1, Math.min(200, Number(limit) || 50));
-  const all = Array.from(orders.values())
-    .filter((order) => (!status ? true : order.status === status))
-    .sort((a, b) => b.createdAt - a.createdAt);
-  return all.slice(0, max);
-}
-
-export function listOrdersForAnalytics({ limit = 5000 } = {}) {
-  const max = Math.max(1, Math.min(50000, Number(limit) || 5000));
-  return Array.from(orders.values())
-    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
-    .slice(0, max);
-}
-
-export function countOrdersByCustomer(customerId = "") {
-  const normalizedCustomerId = String(customerId || "").trim();
-  if (!normalizedCustomerId) {
-    return 0;
-  }
-  let count = 0;
-  for (const order of orders.values()) {
-    if (String(order.customerId || "").trim() === normalizedCustomerId) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-export function countActiveOrdersByWarehouse(warehouseId = "") {
-  const normalizedWarehouseId = String(warehouseId || "").trim();
-  if (!normalizedWarehouseId) {
-    return 0;
-  }
-  let count = 0;
-  for (const order of orders.values()) {
-    if (order.warehouseId !== normalizedWarehouseId) {
-      continue;
-    }
-    if (order.status === "PAID" || order.status === "FULFILLING") {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-export function countRiderActiveOrders(riderId = "", { excludeOrderId = "" } = {}) {
-  const normalizedRiderId = String(riderId || "").trim();
-  const normalizedExcludeOrderId = String(excludeOrderId || "").trim();
-  if (!normalizedRiderId) {
-    return 0;
-  }
-  let count = 0;
-  for (const order of orders.values()) {
-    if (normalizedExcludeOrderId && String(order.orderId) === normalizedExcludeOrderId) {
-      continue;
-    }
-    if (String(order.riderId || "") !== normalizedRiderId) {
-      continue;
-    }
-    if (order.status === "PAID" || order.status === "FULFILLING") {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-export function listDispatchTimeoutOrders({ timeoutMinutes = 3, limit = 100 } = {}) {
-  const resolvedTimeoutMinutesRaw = Number(timeoutMinutes);
-  const resolvedTimeoutMinutes = Number.isFinite(resolvedTimeoutMinutesRaw)
-    ? Math.max(0, resolvedTimeoutMinutesRaw)
-    : 3;
-  const timeoutMs = resolvedTimeoutMinutes * 60 * 1000;
-  const max = Math.max(1, Math.min(500, Number(limit || 100)));
-  const threshold = now() - timeoutMs;
-  return Array.from(orders.values())
-    .filter((order) => order.status === "PAID")
-    .filter((order) => String(order.dispatchStatus || "") === "WAITING_ACCEPT")
-    .filter((order) => Number(order.dispatchQueuedAt || 0) > 0)
-    .filter((order) => Number(order.dispatchQueuedAt || 0) <= threshold)
-    .sort((a, b) => Number(a.dispatchQueuedAt || 0) - Number(b.dispatchQueuedAt || 0))
-    .slice(0, max);
-}
-
-// lockStockForPendingPayment / releaseStockLock 已迁至 services/order/reservation.service.js（M3 Round C.1）
+// createOrderFromReservation / lockStockForPendingPayment / releaseStockLock
+//   已迁至 services/order/reservation.service.js（M3 Round C.1）
+//
+// getOrder / findOrderByReservationToken / listOrders / listOrdersForAnalytics /
+// countOrdersByCustomer / countActiveOrdersByWarehouse / countRiderActiveOrders /
+// listDispatchTimeoutOrders / markOrderStockRestored / markOrderMemberRewardIssued
+//   已迁至 services/order/order.service.js（M3 Round C.2）
 
 function validateOrderExists(orderId) {
   const order = orders.get(orderId);
@@ -485,40 +390,7 @@ export function markOrderCompleted(orderId) {
   return { ok: true, order };
 }
 
-export function markOrderStockRestored(orderId) {
-  const result = validateOrderExists(orderId);
-  if (!result.ok) {
-    return result;
-  }
-  const { order } = result;
-  order.stockRestored = true;
-  orders.set(orderId, order);
-  return { ok: true, order };
-}
-
-export function markOrderMemberRewardIssued(orderId, { userId = "", points = 0 } = {}) {
-  const result = validateOrderExists(orderId);
-  if (!result.ok) {
-    return result;
-  }
-  const { order } = result;
-  if (order.status !== "COMPLETED") {
-    return {
-      ok: false,
-      code: "INVALID_ORDER_STATE",
-      message: `当前状态 ${order.status} 不可发放积分`
-    };
-  }
-  if (order.memberRewardIssued) {
-    return { ok: true, idempotent: true, order };
-  }
-  order.memberRewardIssued = true;
-  order.memberRewardIssuedAt = now();
-  order.memberRewardPoints = Math.max(0, Math.trunc(Number(points || 0)));
-  order.memberRewardUserId = String(userId || order.customerId || "").trim();
-  orders.set(orderId, order);
-  return { ok: true, idempotent: false, order };
-}
+// markOrderStockRestored / markOrderMemberRewardIssued 已迁至 services/order/order.service.js（M3 Round C.2）
 
 export function expirePendingPaymentOrders() {
   const expiredOrders = [];
