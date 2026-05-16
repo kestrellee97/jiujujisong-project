@@ -1,0 +1,298 @@
+openapi: 3.0.3
+info:
+  title: 酒局急送 API
+  version: 1.0.0
+  description: 核心下单、履约、售后、运营接口契约（V1）。
+servers:
+  - url: http://127.0.0.1:3100
+paths:
+  /health:
+    get:
+      summary: 服务健康检查
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/dispatch/match:
+    post:
+      summary: LBS 匹配仓
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GeoInput"
+      responses:
+        "200":
+          description: 匹配结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DispatchMatchResponse"
+  /api/catalog:
+    get:
+      summary: 仓商品列表
+      parameters:
+        - name: warehouseId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 仓商品
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogResponse"
+  /api/order/preview:
+    post:
+      summary: 下单预检
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderPreviewInput"
+      responses:
+        "200":
+          description: 预检结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPreviewResponse"
+  /api/order/reserve:
+    post:
+      summary: 库存预占
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderPreviewInput"
+      responses:
+        "200":
+          description: 预占结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderReserveResponse"
+  /api/order/create:
+    post:
+      summary: 创建订单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reservationToken]
+              properties:
+                reservationToken:
+                  type: string
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderCreateResponse"
+  /api/order/pay:
+    post:
+      summary: 支付订单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId:
+                  type: string
+      responses:
+        "200":
+          description: 支付成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderStatusResponse"
+  /api/aftersale/apply:
+    post:
+      summary: 申请售后
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, type, reason]
+              properties:
+                orderId:
+                  type: string
+                type:
+                  type: string
+                  enum: [REFUND, RETURN, RESEND, TICKET]
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: 申请成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AfterSaleApplyResponse"
+components:
+  schemas:
+    GeoInput:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat:
+          type: number
+        lng:
+          type: number
+    WarehouseInfo:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        city:
+          type: string
+        distanceKm:
+          type: number
+        etaMinutes:
+          type: integer
+    DispatchMatchResponse:
+      type: object
+      properties:
+        serviceable:
+          type: boolean
+        warehouse:
+          $ref: "#/components/schemas/WarehouseInfo"
+    CatalogItem:
+      type: object
+      properties:
+        skuId:
+          type: string
+        name:
+          type: string
+        price:
+          type: number
+        availableStock:
+          type: integer
+        status:
+          type: string
+    CatalogResponse:
+      type: object
+      properties:
+        warehouseId:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogItem"
+    OrderLineInput:
+      type: object
+      required: [skuId, qty]
+      properties:
+        skuId:
+          type: string
+        qty:
+          type: integer
+    OrderPreviewInput:
+      type: object
+      required: [warehouseId, lat, lng, userAgeConfirmed, selectedAddressText, items]
+      properties:
+        warehouseId:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        userAgeConfirmed:
+          type: boolean
+        selectedAddressText:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLineInput"
+    OrderSummary:
+      type: object
+      properties:
+        totalAmount:
+          type: number
+        itemCount:
+          type: integer
+    OrderPreviewResponse:
+      type: object
+      properties:
+        summary:
+          $ref: "#/components/schemas/OrderSummary"
+    Reservation:
+      type: object
+      properties:
+        token:
+          type: string
+        expiresAt:
+          type: integer
+    OrderReserveResponse:
+      type: object
+      properties:
+        summary:
+          $ref: "#/components/schemas/OrderSummary"
+        reservation:
+          $ref: "#/components/schemas/Reservation"
+    OrderCore:
+      type: object
+      properties:
+        orderId:
+          type: string
+        status:
+          type: string
+        warehouseId:
+          type: string
+    OrderCreateResponse:
+      type: object
+      properties:
+        order:
+          $ref: "#/components/schemas/OrderCore"
+    OrderStatusResponse:
+      type: object
+      properties:
+        order:
+          $ref: "#/components/schemas/OrderCore"
+    AfterSaleTicket:
+      type: object
+      properties:
+        afterSaleId:
+          type: string
+        orderId:
+          type: string
+        type:
+          type: string
+        status:
+          type: string
+    AfterSaleApplyResponse:
+      type: object
+      properties:
+        ticket:
+          $ref: "#/components/schemas/AfterSaleTicket"
+    HealthResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        service:
+          type: string
+        storage:
+          type: object
+          properties:
+            dbPath:
+              type: string

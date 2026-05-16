@@ -1,0 +1,37 @@
+{
+  "warehouses": [
+    {
+      "id": "wh-dev-sh-jg-001",
+      "name": "开发-静安前置仓",
+      "city": "上海",
+      "lat": 31.23331,
+      "lng": 121.4597,
+      "serviceRadiusKm": 5,
+      "businessHours": "00:00-23:59",
+      "serviceAreaPolygon": [
+        [31.255, 121.435],
+        [31.255, 121.495],
+        [31.215, 121.505],
+        [31.205, 121.445]
+      ]
+    }
+  ],
+  "catalogItems": [
+    {
+      "warehouseId": "wh-dev-sh-jg-001",
+      "skuId": "sku-001",
+      "name": "青岛经典 500ml*12",
+      "price": 79,
+      "stock": 100,
+      "abv": "4.3%"
+    },
+    {
+      "warehouseId": "wh-dev-sh-jg-001",
+      "skuId": "sku-004",
+      "name": "1664 白啤 330ml*24",
+      "price": 138,
+      "stock": 80,
+      "abv": "5%"
+    }
+  ]
+}
