@@ -1,8 +1,8 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createIdempotencyRepository } from "./repositories/idempotency-repository.js";
 
 const DEFAULT_TTL_SECONDS = Math.max(60, Number(process.env.IDEMPOTENCY_TTL_SECONDS || 24 * 3600));
 
-const records = new Map(loadStateEntries("idempotencyRecords"));
+const { records, persist: persistIdempotencyRecords } = createIdempotencyRepository();
 
 let persistTimer = null;
 
@@ -12,9 +12,7 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      idempotencyRecords: Array.from(records.entries())
-    });
+    persistIdempotencyRecords();
   }, 120);
 }
 
@@ -147,8 +145,7 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    idempotencyRecords: Array.from(records.entries())
-  });
+  persistIdempotencyRecords();
 });
 
+persistIdempotencyRecords();

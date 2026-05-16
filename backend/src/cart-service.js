@@ -1,6 +1,7 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createCartRepository } from "./repositories/cart-repository.js";
 
-const cartsByUserId = new Map(loadStateEntries("trade_carts"));
+const { cartsByUserId, persist: persistCartStores } = createCartRepository();
+persistCartStores();
 
 let persistTimer = null;
 
@@ -22,9 +23,7 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      trade_carts: Array.from(cartsByUserId.entries())
-    });
+    persistCartStores();
   }, 120);
 }
 
@@ -243,7 +242,5 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    trade_carts: Array.from(cartsByUserId.entries())
-  });
+  persistCartStores();
 });

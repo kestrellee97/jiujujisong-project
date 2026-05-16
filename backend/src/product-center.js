@@ -1,15 +1,20 @@
-import { catalogByWarehouse } from "./data.js";
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { catalogByWarehouse, updateCatalogStock } from "./data.js";
+import { createProductCenterRepository } from "./repositories/product-center-repository.js";
 
-const spus = new Map(loadStateEntries("pc_spus"));
-const skuRules = new Map(loadStateEntries("pc_sku_rules"));
-const inventoryBatchesByWhSku = new Map(loadStateEntries("pc_inventory_batches"));
+const {
+  spus,
+  skuRules,
+  inventoryBatchesByWhSku,
+  persist: persistProductCenterStores
+} = createProductCenterRepository();
 
 let persistTimer = null;
 
 function now() {
   return Date.now();
 }
+
+persistProductCenterStores();
 
 function normalizeSkuId(skuId) {
   return String(skuId || "").trim();
@@ -29,11 +34,7 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      pc_spus: Array.from(spus.entries()),
-      pc_sku_rules: Array.from(skuRules.entries()),
-      pc_inventory_batches: Array.from(inventoryBatchesByWhSku.entries())
-    });
+    persistProductCenterStores();
   }, 120);
 }
 
@@ -289,7 +290,9 @@ function refreshCatalogStockByBatches(warehouseId, skuId) {
     return;
   }
   const summary = getSkuBatchSummary(warehouseId, skuId);
-  raw.stock = Number(summary.totalQty || 0);
+  const nextStock = Number(summary.totalQty || 0);
+  raw.stock = nextStock;
+  updateCatalogStock(warehouseId, skuId, nextStock);
 }
 
 export function listSpuCatalog({ status = "", limit = 500 } = {}) {
@@ -633,9 +636,5 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    pc_spus: Array.from(spus.entries()),
-    pc_sku_rules: Array.from(skuRules.entries()),
-    pc_inventory_batches: Array.from(inventoryBatchesByWhSku.entries())
-  });
+  persistProductCenterStores();
 });

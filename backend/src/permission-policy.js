@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createPermissionPolicyRepository } from "./repositories/permission-policy-repository.js";
 
 const POLICY_STATE_KEY = "permissionPolicyConfig";
 const POLICY_ENTRY_KEY = "config";
+const policyRepository = createPermissionPolicyRepository();
 const ROLES = ["customer", "ops", "warehouse", "finance", "admin"];
 const PERMISSION_KEYS = [
   "dispatchBoardAccess",
@@ -336,17 +337,21 @@ function normalizeConfig(raw = {}) {
 }
 
 function loadStoredConfig() {
-  const entries = loadStateEntries(POLICY_STATE_KEY);
-  const map = new Map(entries);
-  const stored = map.get(POLICY_ENTRY_KEY);
+  const stored = policyRepository.loadConfig({
+    entryKey: POLICY_ENTRY_KEY,
+    legacyStateKey: POLICY_STATE_KEY
+  });
   return normalizeConfig(stored || DEFAULT_CONFIG);
 }
 
 let permissionConfig = loadStoredConfig();
+persistConfig();
 
 function persistConfig() {
-  saveStateSnapshot({
-    [POLICY_STATE_KEY]: [[POLICY_ENTRY_KEY, permissionConfig]]
+  policyRepository.saveConfig({
+    entryKey: POLICY_ENTRY_KEY,
+    updatedAt: Number(permissionConfig?.updatedAt || Date.now()),
+    config: permissionConfig
   });
 }
 

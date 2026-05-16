@@ -1,17 +1,21 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createMarketingRepository } from "./repositories/marketing-repository.js";
 
-const fullReductionRules = new Map(loadStateEntries("marketingFullReductionRules"));
-const abExperiments = new Map(loadStateEntries("marketingAbExperiments"));
-const abAssignments = new Map(loadStateEntries("marketingAbAssignments"));
-const abExperimentStats = new Map(loadStateEntries("marketingAbExperimentStats"));
-const abExposureEventIndex = new Map(loadStateEntries("marketingAbExposureEventIndex"));
-const abConversionEventIndex = new Map(loadStateEntries("marketingAbConversionEventIndex"));
-const channelStats = new Map(loadStateEntries("marketingChannelStats"));
-const channelEventIndex = new Map(loadStateEntries("marketingChannelEventIndex"));
-const newUserGiftConfigMap = new Map(loadStateEntries("marketingNewUserGiftConfig"));
-const newUserGiftClaims = new Map(loadStateEntries("marketingNewUserGiftClaims"));
+const {
+  fullReductionRules,
+  abExperiments,
+  abAssignments,
+  abExperimentStats,
+  abExposureEventIndex,
+  abConversionEventIndex,
+  channelStats,
+  channelEventIndex,
+  newUserGiftConfigMap,
+  newUserGiftClaims,
+  persist: persistMarketingStores
+} = createMarketingRepository();
 
 let persistTimer = null;
+persistMarketingStores();
 
 function schedulePersist() {
   if (persistTimer) {
@@ -19,18 +23,7 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      marketingFullReductionRules: Array.from(fullReductionRules.entries()),
-      marketingAbExperiments: Array.from(abExperiments.entries()),
-      marketingAbAssignments: Array.from(abAssignments.entries()),
-      marketingAbExperimentStats: Array.from(abExperimentStats.entries()),
-      marketingAbExposureEventIndex: Array.from(abExposureEventIndex.entries()),
-      marketingAbConversionEventIndex: Array.from(abConversionEventIndex.entries()),
-      marketingChannelStats: Array.from(channelStats.entries()),
-      marketingChannelEventIndex: Array.from(channelEventIndex.entries()),
-      marketingNewUserGiftConfig: Array.from(newUserGiftConfigMap.entries()),
-      marketingNewUserGiftClaims: Array.from(newUserGiftClaims.entries())
-    });
+    persistMarketingStores();
   }, 120);
 }
 
@@ -835,16 +828,5 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    marketingFullReductionRules: Array.from(fullReductionRules.entries()),
-    marketingAbExperiments: Array.from(abExperiments.entries()),
-    marketingAbAssignments: Array.from(abAssignments.entries()),
-    marketingAbExperimentStats: Array.from(abExperimentStats.entries()),
-    marketingAbExposureEventIndex: Array.from(abExposureEventIndex.entries()),
-    marketingAbConversionEventIndex: Array.from(abConversionEventIndex.entries()),
-    marketingChannelStats: Array.from(channelStats.entries()),
-    marketingChannelEventIndex: Array.from(channelEventIndex.entries()),
-    marketingNewUserGiftConfig: Array.from(newUserGiftConfigMap.entries()),
-    marketingNewUserGiftClaims: Array.from(newUserGiftClaims.entries())
-  });
+  persistMarketingStores();
 });

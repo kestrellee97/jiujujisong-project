@@ -1,10 +1,15 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createCouponRepository } from "./repositories/coupon-repository.js";
 
-const coupons = new Map(loadStateEntries("coupons"));
-const couponUsagesByOrderId = new Map(loadStateEntries("couponUsagesByOrderId"));
-const couponClaimsByUserCode = new Map(loadStateEntries("couponClaimsByUserCode"));
+const {
+  coupons,
+  couponUsagesByOrderId,
+  couponClaimsByUserCode,
+  persist: persistCouponStores
+} = createCouponRepository();
 
 let persistTimer = null;
+
+persistCouponStores();
 
 function schedulePersist() {
   if (persistTimer) {
@@ -12,11 +17,7 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      coupons: Array.from(coupons.entries()),
-      couponUsagesByOrderId: Array.from(couponUsagesByOrderId.entries()),
-      couponClaimsByUserCode: Array.from(couponClaimsByUserCode.entries())
-    });
+    persistCouponStores();
   }, 120);
 }
 
@@ -416,9 +417,5 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    coupons: Array.from(coupons.entries()),
-    couponUsagesByOrderId: Array.from(couponUsagesByOrderId.entries()),
-    couponClaimsByUserCode: Array.from(couponClaimsByUserCode.entries())
-  });
+  persistCouponStores();
 });

@@ -1,13 +1,22 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createRiskControlRepository } from "./repositories/risk-control-repository.js";
 
-const riskPolicyConfig = new Map(loadStateEntries("riskPolicyConfig"));
-const userRiskLabels = new Map(loadStateEntries("riskUserLabels"));
-const deviceRiskProfiles = new Map(loadStateEntries("riskDeviceProfiles"));
-const cityCompliancePolicies = new Map(loadStateEntries("cityCompliancePolicies"));
-const riskEvaluationLogs = new Map(loadStateEntries("riskEvaluationLogs"));
+const {
+  riskPolicyConfig,
+  userRiskLabels,
+  deviceRiskProfiles,
+  cityCompliancePolicies,
+  riskEvaluationLogs,
+  persist: persistRiskStores
+} = createRiskControlRepository();
 
 let persistTimer = null;
 const MAX_RISK_EVALUATION_LOGS = Math.max(200, Math.min(5000, Number(process.env.RISK_EVAL_LOG_LIMIT || 2000)));
+
+function now() {
+  return Date.now();
+}
+
+persistRiskStores();
 
 function schedulePersist() {
   if (persistTimer) {
@@ -15,18 +24,8 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      riskPolicyConfig: Array.from(riskPolicyConfig.entries()),
-      riskUserLabels: Array.from(userRiskLabels.entries()),
-      riskDeviceProfiles: Array.from(deviceRiskProfiles.entries()),
-      cityCompliancePolicies: Array.from(cityCompliancePolicies.entries()),
-      riskEvaluationLogs: Array.from(riskEvaluationLogs.entries())
-    });
+    persistRiskStores();
   }, 120);
-}
-
-function now() {
-  return Date.now();
 }
 
 function normalizeUserId(userId) {
@@ -547,11 +546,5 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    riskPolicyConfig: Array.from(riskPolicyConfig.entries()),
-    riskUserLabels: Array.from(userRiskLabels.entries()),
-    riskDeviceProfiles: Array.from(deviceRiskProfiles.entries()),
-    cityCompliancePolicies: Array.from(cityCompliancePolicies.entries()),
-    riskEvaluationLogs: Array.from(riskEvaluationLogs.entries())
-  });
+  persistRiskStores();
 });

@@ -1,9 +1,14 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createAfterSaleSlaRepository } from "./repositories/aftersale-sla-repository.js";
 
-const alertState = new Map(loadStateEntries("afterSaleSlaAlertState"));
-const runs = new Map(loadStateEntries("afterSaleSlaRuns"));
+const {
+  alertState,
+  runs,
+  persist: persistAfterSaleSlaStores
+} = createAfterSaleSlaRepository();
 
 let persistTimer = null;
+
+persistAfterSaleSlaStores();
 
 function schedulePersist() {
   if (persistTimer) {
@@ -11,10 +16,7 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      afterSaleSlaAlertState: Array.from(alertState.entries()),
-      afterSaleSlaRuns: Array.from(runs.entries())
-    });
+    persistAfterSaleSlaStores();
   }, 120);
 }
 
@@ -86,9 +88,5 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    afterSaleSlaAlertState: Array.from(alertState.entries()),
-    afterSaleSlaRuns: Array.from(runs.entries())
-  });
+  persistAfterSaleSlaStores();
 });
-

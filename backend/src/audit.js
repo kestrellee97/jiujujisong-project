@@ -1,12 +1,10 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createAuditRepository } from "./repositories/audit-repository.js";
 
-const auditLogs = new Map(loadStateEntries("auditLogs"));
+const { auditLogs, persist: persistAuditLogs } = createAuditRepository();
 let persistTimer = null;
 
 function persistNow() {
-  saveStateSnapshot({
-    auditLogs: Array.from(auditLogs.entries())
-  });
+  persistAuditLogs();
 }
 
 function schedulePersist() {
@@ -26,6 +24,8 @@ process.on("beforeExit", () => {
   }
   persistNow();
 });
+
+persistNow();
 
 export function appendAuditLog({
   operator = "unknown",

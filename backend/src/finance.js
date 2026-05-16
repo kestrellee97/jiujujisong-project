@@ -1,9 +1,18 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createFinanceRepository } from "./repositories/finance-repository.js";
 
-const financeLedgerEntries = new Map(loadStateEntries("financeLedgerEntries"));
-const financeLedgerEventIndex = new Map(loadStateEntries("financeLedgerEventIndex"));
+const {
+  financeLedgerEntries,
+  financeLedgerEventIndex,
+  persist: persistFinanceStores
+} = createFinanceRepository();
 
 let persistTimer = null;
+
+function now() {
+  return Date.now();
+}
+
+persistFinanceStores();
 
 function schedulePersist() {
   if (persistTimer) {
@@ -11,15 +20,8 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      financeLedgerEntries: Array.from(financeLedgerEntries.entries()),
-      financeLedgerEventIndex: Array.from(financeLedgerEventIndex.entries())
-    });
+    persistFinanceStores();
   }, 120);
-}
-
-function now() {
-  return Date.now();
 }
 
 function nextLedgerId() {
@@ -425,8 +427,5 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    financeLedgerEntries: Array.from(financeLedgerEntries.entries()),
-    financeLedgerEventIndex: Array.from(financeLedgerEventIndex.entries())
-  });
+  persistFinanceStores();
 });

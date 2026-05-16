@@ -1,8 +1,11 @@
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createMemberRepository } from "./repositories/member-repository.js";
 
-const members = new Map(loadStateEntries("members"));
-const memberPointsLedger = new Map(loadStateEntries("memberPointsLedger"));
-const memberOrderStatsByOrderId = new Map(loadStateEntries("memberOrderStatsByOrderId"));
+const {
+  members,
+  memberPointsLedger,
+  memberOrderStatsByOrderId,
+  persist: persistMemberStores
+} = createMemberRepository();
 const MEMBER_LEVELS = [
   {
     code: "BRONZE",
@@ -44,17 +47,15 @@ const MEMBER_LEVELS = [
 
 let persistTimer = null;
 
+persistMemberStores();
+
 function schedulePersist() {
   if (persistTimer) {
     return;
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    saveStateSnapshot({
-      members: Array.from(members.entries()),
-      memberPointsLedger: Array.from(memberPointsLedger.entries()),
-      memberOrderStatsByOrderId: Array.from(memberOrderStatsByOrderId.entries())
-    });
+    persistMemberStores();
   }, 120);
 }
 
@@ -306,9 +307,5 @@ process.on("beforeExit", () => {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  saveStateSnapshot({
-    members: Array.from(members.entries()),
-    memberPointsLedger: Array.from(memberPointsLedger.entries()),
-    memberOrderStatsByOrderId: Array.from(memberOrderStatsByOrderId.entries())
-  });
+  persistMemberStores();
 });

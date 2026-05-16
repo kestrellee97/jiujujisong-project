@@ -1,80 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { loadStateEntries, saveStateSnapshot } from "./state-store.js";
+import { createOrderRepository } from "./repositories/order-repository.js";
 
 const DEFAULT_RESERVATION_TTL_SECONDS = 300;
-
-let persistTimer = null;
-
-function persistStateNow() {
-  saveStateSnapshot({
-    reservations: Array.from(reservations.entries()),
-    orders: Array.from(orders.entries()),
-    pendingPaymentLocks: Array.from(pendingPaymentLocks.entries()),
-    afterSales: Array.from(afterSales.entries()),
-    refundReconcileRuns: Array.from(refundReconcileRuns.entries())
-  });
-}
-
-function schedulePersist() {
-  if (persistTimer) {
-    return;
-  }
-  persistTimer = setTimeout(() => {
-    persistTimer = null;
-    persistStateNow();
-  }, 120);
-}
-
-function createPersistentMap(key) {
-  const base = new Map(loadStateEntries(key));
-  return new Proxy(base, {
-    get(target, prop, receiver) {
-      if (prop === "set") {
-        return (mapKey, value) => {
-          target.set(mapKey, value);
-          schedulePersist();
-          return receiver;
-        };
-      }
-      if (prop === "delete") {
-        return (mapKey) => {
-          const deleted = target.delete(mapKey);
-          if (deleted) {
-            schedulePersist();
-          }
-          return deleted;
-        };
-      }
-      if (prop === "clear") {
-        return () => {
-          if (target.size === 0) {
-            return undefined;
-          }
-          target.clear();
-          schedulePersist();
-          return undefined;
-        };
-      }
-
-      const value = Reflect.get(target, prop, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    }
-  });
-}
-
-const reservations = createPersistentMap("reservations");
-const orders = createPersistentMap("orders");
-const pendingPaymentLocks = createPersistentMap("pendingPaymentLocks");
-const afterSales = createPersistentMap("afterSales");
-const refundReconcileRuns = createPersistentMap("refundReconcileRuns");
+const {
+  reservations,
+  orders,
+  pendingPaymentLocks,
+  afterSales,
+  refundReconcileRuns,
+  flush: flushOrderStores
+} = createOrderRepository();
 let statusTransitionGuard = null;
 
 process.on("beforeExit", () => {
-  if (persistTimer) {
-    clearTimeout(persistTimer);
-    persistTimer = null;
-  }
-  persistStateNow();
+  flushOrderStores();
 });
 
 function now() {
