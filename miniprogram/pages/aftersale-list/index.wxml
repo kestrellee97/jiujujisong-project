@@ -73,16 +73,6 @@
           <view wx:if="{{item.logisticsNo}}" class="desc">补发单号：{{item.logisticsNo}}</view>
           <view wx:if="{{item.reverseWaybillNo}}" class="desc">逆向单号：{{item.reverseWaybillNo}}</view>
           <view class="ticket-time">创建时间戳：{{item.createdAtText}}</view>
-          <view class="actions">
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              bindtap="onTapOpenAuditLogs"
-            >
-              审计日志
-            </button>
-          </view>
-
           <view class="actions" wx:if="{{item.status === 'APPLIED' && canReview}}">
             <button
               size="mini"

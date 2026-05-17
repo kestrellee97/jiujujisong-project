@@ -370,15 +370,5 @@ Page({
         this.setData({ loading: false });
       }
     });
-  },
-
-  onTapOpenAuditLogs(event) {
-    const afterSaleId = String(event.currentTarget.dataset.afterSaleId || "");
-    if (!afterSaleId) {
-      return;
-    }
-    wx.navigateTo({
-      url: `/pages/audit-logs/index?targetType=afterSale&targetId=${encodeURIComponent(afterSaleId)}`
-    });
   }
 });

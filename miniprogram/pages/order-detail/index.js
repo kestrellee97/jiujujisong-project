@@ -143,12 +143,6 @@ Page({
     });
   },
 
-  onTapOpenDispatchBoard() {
-    wx.navigateTo({
-      url: "/pages/dispatch-board/index"
-    });
-  },
-
   onTapOpenAfterSale() {
     const orderId = String(this.data.order?.orderId || this.data.orderId || "");
     if (!orderId) {
@@ -168,17 +162,6 @@ Page({
     }
     wx.navigateTo({
       url: `/pages/aftersale-list/index?orderId=${encodeURIComponent(orderId)}`
-    });
-  },
-
-  onTapOpenAuditLogs() {
-    const orderId = String(this.data.order?.orderId || this.data.orderId || "");
-    if (!orderId) {
-      wx.showToast({ title: "请先加载订单", icon: "none" });
-      return;
-    }
-    wx.navigateTo({
-      url: `/pages/audit-logs/index?targetType=order&targetId=${encodeURIComponent(orderId)}`
     });
   },
 

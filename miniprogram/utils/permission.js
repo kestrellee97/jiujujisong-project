@@ -1,3 +1,7 @@
+// C 端 miniprogram 版本 —— 仅含 customer 角色。
+// runtime apply*/resolve* shape 与 admin-miniprogram/utils/permission.js 完全一致，
+// 仅角色枚举不同。ops/warehouse/finance/admin 4 角色已剥离到 admin-miniprogram/utils/permission.js。
+
 export const ROLE_PERMISSIONS = {
   customer: {
     dispatchBoardAccess: false,
@@ -7,42 +11,6 @@ export const ROLE_PERMISSIONS = {
     aftersaleRefundRequest: false,
     refundMockCallback: false,
     auditLogsAccess: false
-  },
-  ops: {
-    dispatchBoardAccess: true,
-    dispatchManage: true,
-    aftersaleReview: true,
-    aftersaleProgress: true,
-    aftersaleRefundRequest: false,
-    refundMockCallback: false,
-    auditLogsAccess: true
-  },
-  warehouse: {
-    dispatchBoardAccess: true,
-    dispatchManage: true,
-    aftersaleReview: false,
-    aftersaleProgress: true,
-    aftersaleRefundRequest: false,
-    refundMockCallback: false,
-    auditLogsAccess: false
-  },
-  finance: {
-    dispatchBoardAccess: false,
-    dispatchManage: false,
-    aftersaleReview: false,
-    aftersaleProgress: true,
-    aftersaleRefundRequest: true,
-    refundMockCallback: true,
-    auditLogsAccess: true
-  },
-  admin: {
-    dispatchBoardAccess: true,
-    dispatchManage: true,
-    aftersaleReview: true,
-    aftersaleProgress: true,
-    aftersaleRefundRequest: true,
-    refundMockCallback: true,
-    auditLogsAccess: true
   }
 };
 
@@ -54,38 +22,6 @@ export const ROLE_MENU_PERMISSIONS = {
     auditLogs: false,
     opsDashboard: false,
     configCenter: false
-  },
-  ops: {
-    orderList: true,
-    dispatchBoard: true,
-    afterSaleConsole: true,
-    auditLogs: true,
-    opsDashboard: true,
-    configCenter: true
-  },
-  warehouse: {
-    orderList: true,
-    dispatchBoard: true,
-    afterSaleConsole: true,
-    auditLogs: false,
-    opsDashboard: false,
-    configCenter: false
-  },
-  finance: {
-    orderList: true,
-    dispatchBoard: false,
-    afterSaleConsole: true,
-    auditLogs: true,
-    opsDashboard: true,
-    configCenter: false
-  },
-  admin: {
-    orderList: true,
-    dispatchBoard: true,
-    afterSaleConsole: true,
-    auditLogs: true,
-    opsDashboard: true,
-    configCenter: true
   }
 };
 
@@ -99,46 +35,6 @@ export const ROLE_BUTTON_PERMISSIONS = {
     updateRiskPolicy: false,
     updateMarketingConfig: false,
     updatePermissionPolicy: false
-  },
-  ops: {
-    refreshOrders: true,
-    openDispatchBoard: true,
-    openAfterSaleConsole: true,
-    openAuditLogs: true,
-    refreshOpsDashboard: true,
-    updateRiskPolicy: true,
-    updateMarketingConfig: true,
-    updatePermissionPolicy: false
-  },
-  warehouse: {
-    refreshOrders: true,
-    openDispatchBoard: true,
-    openAfterSaleConsole: true,
-    openAuditLogs: false,
-    refreshOpsDashboard: false,
-    updateRiskPolicy: false,
-    updateMarketingConfig: false,
-    updatePermissionPolicy: false
-  },
-  finance: {
-    refreshOrders: true,
-    openDispatchBoard: false,
-    openAfterSaleConsole: true,
-    openAuditLogs: true,
-    refreshOpsDashboard: true,
-    updateRiskPolicy: false,
-    updateMarketingConfig: false,
-    updatePermissionPolicy: false
-  },
-  admin: {
-    refreshOrders: true,
-    openDispatchBoard: true,
-    openAfterSaleConsole: true,
-    openAuditLogs: true,
-    refreshOpsDashboard: true,
-    updateRiskPolicy: true,
-    updateMarketingConfig: true,
-    updatePermissionPolicy: true
   }
 };
 
@@ -147,28 +43,10 @@ export const ROLE_DATA_SCOPE = {
     scopeType: "SELF",
     warehouseIds: [],
     cityCodes: []
-  },
-  ops: {
-    scopeType: "ALL",
-    warehouseIds: [],
-    cityCodes: []
-  },
-  warehouse: {
-    scopeType: "WAREHOUSE",
-    warehouseIds: [],
-    cityCodes: []
-  },
-  finance: {
-    scopeType: "ALL",
-    warehouseIds: [],
-    cityCodes: []
-  },
-  admin: {
-    scopeType: "ALL",
-    warehouseIds: [],
-    cityCodes: []
   }
 };
+
+const DEFAULT_ROLE = "customer";
 
 let runtimePolicy = { ...ROLE_PERMISSIONS };
 let runtimeMenuPolicy = { ...ROLE_MENU_PERMISSIONS };
@@ -192,7 +70,7 @@ export function applyPermissionPolicy(policy = {}) {
       continue;
     }
     merged[normalizedRole] = {
-      ...(merged[normalizedRole] || ROLE_PERMISSIONS.customer),
+      ...(merged[normalizedRole] || ROLE_PERMISSIONS[DEFAULT_ROLE]),
       ...permissions
     };
   }
@@ -225,7 +103,7 @@ export function applyPermissionMenuPolicy(policy = {}) {
       continue;
     }
     merged[normalizedRole] = {
-      ...(merged[normalizedRole] || ROLE_MENU_PERMISSIONS.customer),
+      ...(merged[normalizedRole] || ROLE_MENU_PERMISSIONS[DEFAULT_ROLE]),
       ...menus
     };
   }
@@ -244,7 +122,7 @@ export function applyPermissionButtonPolicy(policy = {}) {
       continue;
     }
     merged[normalizedRole] = {
-      ...(merged[normalizedRole] || ROLE_BUTTON_PERMISSIONS.customer),
+      ...(merged[normalizedRole] || ROLE_BUTTON_PERMISSIONS[DEFAULT_ROLE]),
       ...buttons
     };
   }
@@ -253,12 +131,12 @@ export function applyPermissionButtonPolicy(policy = {}) {
 }
 
 function normalizeDataScopeItem(raw = {}, fallback = {}) {
-  const scopeTypeRaw = String(raw.scopeType || fallback.scopeType || "ALL")
+  const scopeTypeRaw = String(raw.scopeType || fallback.scopeType || "SELF")
     .trim()
     .toUpperCase();
   const scopeType = ["ALL", "WAREHOUSE", "CITY", "SELF"].includes(scopeTypeRaw)
     ? scopeTypeRaw
-    : "ALL";
+    : "SELF";
   const normalizeArray = (value, fallbackValue = []) =>
     Array.from(
       new Set(
@@ -286,7 +164,7 @@ export function applyPermissionDataScopePolicy(policy = {}) {
     }
     merged[normalizedRole] = normalizeDataScopeItem(
       scope,
-      merged[normalizedRole] || ROLE_DATA_SCOPE.customer
+      merged[normalizedRole] || ROLE_DATA_SCOPE[DEFAULT_ROLE]
     );
   }
   runtimeDataScopePolicy = merged;
@@ -314,30 +192,34 @@ export function getPermissionMeta() {
   return runtimeMeta;
 }
 
-export function resolveRolePermissions(role = "customer") {
-  const normalizedRole = String(role || "customer").trim().toLowerCase();
-  return runtimePolicy[normalizedRole] || runtimePolicy.customer || ROLE_PERMISSIONS.customer;
+export function resolveRolePermissions(role = DEFAULT_ROLE) {
+  const normalizedRole = String(role || DEFAULT_ROLE).trim().toLowerCase();
+  return runtimePolicy[normalizedRole] || runtimePolicy[DEFAULT_ROLE] || ROLE_PERMISSIONS[DEFAULT_ROLE];
 }
 
-export function resolveRoleMenuPermissions(role = "customer") {
-  const normalizedRole = String(role || "customer").trim().toLowerCase();
+export function resolveRoleMenuPermissions(role = DEFAULT_ROLE) {
+  const normalizedRole = String(role || DEFAULT_ROLE).trim().toLowerCase();
   return (
     runtimeMenuPolicy[normalizedRole] ||
-    runtimeMenuPolicy.customer ||
-    ROLE_MENU_PERMISSIONS.customer
+    runtimeMenuPolicy[DEFAULT_ROLE] ||
+    ROLE_MENU_PERMISSIONS[DEFAULT_ROLE]
   );
 }
 
-export function resolveRoleButtonPermissions(role = "customer") {
-  const normalizedRole = String(role || "customer").trim().toLowerCase();
+export function resolveRoleButtonPermissions(role = DEFAULT_ROLE) {
+  const normalizedRole = String(role || DEFAULT_ROLE).trim().toLowerCase();
   return (
     runtimeButtonPolicy[normalizedRole] ||
-    runtimeButtonPolicy.customer ||
-    ROLE_BUTTON_PERMISSIONS.customer
+    runtimeButtonPolicy[DEFAULT_ROLE] ||
+    ROLE_BUTTON_PERMISSIONS[DEFAULT_ROLE]
   );
 }
 
-export function resolveRoleDataScope(role = "customer") {
-  const normalizedRole = String(role || "customer").trim().toLowerCase();
-  return runtimeDataScopePolicy[normalizedRole] || runtimeDataScopePolicy.customer || ROLE_DATA_SCOPE.customer;
+export function resolveRoleDataScope(role = DEFAULT_ROLE) {
+  const normalizedRole = String(role || DEFAULT_ROLE).trim().toLowerCase();
+  return (
+    runtimeDataScopePolicy[normalizedRole] ||
+    runtimeDataScopePolicy[DEFAULT_ROLE] ||
+    ROLE_DATA_SCOPE[DEFAULT_ROLE]
+  );
 }

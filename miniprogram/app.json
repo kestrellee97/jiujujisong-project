@@ -1,16 +1,11 @@
 {
   "pages": [
     "pages/index/index",
-    "pages/qa-center/index",
     "pages/member-center/index",
-    "pages/dispatch-board/index",
     "pages/order-list/index",
-    "pages/ops-console/index",
-    "pages/order-state-alerts/index",
     "pages/order-detail/index",
     "pages/aftersale/index",
-    "pages/aftersale-list/index",
-    "pages/audit-logs/index"
+    "pages/aftersale-list/index"
   ],
   "window": {
     "navigationBarTitleText": "酒局急送",

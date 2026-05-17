@@ -199,16 +199,6 @@ Page({
     });
   },
 
-  onTapOpenDispatchBoard() {
-    if (!this.data.canOpenDispatchBoard) {
-      wx.showToast({ title: "当前角色无履约看板权限", icon: "none" });
-      return;
-    }
-    wx.navigateTo({
-      url: "/pages/dispatch-board/index"
-    });
-  },
-
   onTapOpenAfterSaleList() {
     if (!this.data.canOpenAfterSaleConsole) {
       wx.showToast({ title: "当前角色无售后处理权限", icon: "none" });
@@ -216,32 +206,6 @@ Page({
     }
     wx.navigateTo({
       url: "/pages/aftersale-list/index"
-    });
-  },
-
-  onTapOpenAuditLogs() {
-    if (!this.data.canOpenAuditLogs) {
-      wx.showToast({ title: "当前角色无审计日志权限", icon: "none" });
-      return;
-    }
-    wx.navigateTo({
-      url: "/pages/audit-logs/index"
-    });
-  },
-
-  onTapOpenOpsConsole() {
-    if (!this.data.canOpenOpsConsole) {
-      wx.showToast({ title: "当前角色无运营后台权限", icon: "none" });
-      return;
-    }
-    wx.navigateTo({
-      url: "/pages/ops-console/index"
-    });
-  },
-
-  onTapOpenQaCenter() {
-    wx.navigateTo({
-      url: "/pages/qa-center/index"
     });
   }
 });

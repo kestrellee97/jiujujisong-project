@@ -19,7 +19,6 @@
     />
     <view class="action-row">
       <button bindtap="onTapSaveActor">保存角色</button>
-      <button bindtap="onTapOpenAuditLogs" disabled="{{!canOpenAuditLogs}}">审计日志</button>
     </view>
 
     <picker mode="selector" range="{{statusOptions}}" range-key="label" value="{{statusIndex}}" bindchange="onChangeStatus">
@@ -27,10 +26,7 @@
     </picker>
     <view class="action-row">
       <button loading="{{loading}}" bindtap="fetchOrders">刷新列表</button>
-      <button bindtap="onTapOpenDispatchBoard" disabled="{{!canOpenDispatchBoard}}">履约看板</button>
       <button bindtap="onTapOpenAfterSaleList" disabled="{{!canOpenAfterSaleConsole}}">售后处理</button>
-      <button bindtap="onTapOpenOpsConsole" disabled="{{!canOpenOpsConsole}}">运营后台</button>
-      <button bindtap="onTapOpenQaCenter">验收中心</button>
     </view>
   </view>
 

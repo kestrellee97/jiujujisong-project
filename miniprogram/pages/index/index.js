@@ -379,24 +379,6 @@ Page({
     });
   },
 
-  onTapOpenDispatchBoard() {
-    wx.navigateTo({
-      url: "/pages/dispatch-board/index"
-    });
-  },
-
-  onTapOpenOpsConsole() {
-    wx.navigateTo({
-      url: "/pages/ops-console/index"
-    });
-  },
-
-  onTapOpenQaCenter() {
-    wx.navigateTo({
-      url: "/pages/qa-center/index"
-    });
-  },
-
   getLocation() {
     return new Promise((resolve, reject) => {
       wx.getLocation({

@@ -5,10 +5,8 @@
     <view class="action-row">
       <button type="primary" loading="{{loading}}" bindtap="fetchOrder">加载订单</button>
       <button bindtap="onTapOpenOrderList">订单列表</button>
-      <button bindtap="onTapOpenDispatchBoard">履约看板</button>
       <button bindtap="onTapOpenAfterSale">申请售后</button>
       <button bindtap="onTapOpenAfterSaleConsole">售后处理台</button>
-      <button bindtap="onTapOpenAuditLogs">审计日志</button>
     </view>
   </view>
 
