@@ -398,6 +398,8 @@ pages/order-state-alerts/index
 - 验收：admin-miniprogram 在微信开发者工具能加载、5 页面能进入；C 端 `pages/` 只剩页面设计文档列出的 14 个目录
 
 ### M10 — 文档对齐与 OpenAPI 固化（0.5 天）
+> **状态**：✓ 已完成 2026-05-17（V2 总收官），HEAD = M10.F（api-design.md 33 → 109 routes 全覆盖；openapi.v1.yaml info v1.1.0 + 13 paths + Error schema；project-design.md §4.2/§5.0 V2 终态；next-milestones V2 完成标记；docs/refactor/M3-M9-deviations.md 新建汇总 50 项偏离），详见 [`refactor/M10-execution-log.md`](refactor/M10-execution-log.md)
+>
 - 重写 `docs/api-design.md` 与 `backend/openapi/openapi.v1.yaml`
 - 更新 `docs/project-design.md` 的目录结构图
 - 在 `docs/next-milestones.md` 标记 V2 完成
