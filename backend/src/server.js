@@ -4,7 +4,7 @@ import express from "express";
 import { catalogByWarehouse, warehouses } from "./data.js";
 import { reverseGeocode } from "./geocoder.js";
 import { isWithinServiceArea } from "./geo.js";
-import { estimateDeliveryFee, haversineKm, parseLatLng } from "./lbs.js";
+import { parseLatLng } from "./lbs.js";
 import { analyzeWechatOpenApiSecurityStatus } from "./utils/wechat-open-api-security.js";
 import { resolveActor, requireRoles } from "./middlewares/auth.js";
 import { runWithIdempotency } from "./middlewares/idempotency-wrapper.js";
@@ -55,7 +55,6 @@ import {
   DELIVERY_DELAY_COMPENSATION_THRESHOLD_MINUTES,
   DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS,
   DISPATCH_WAITING_TIMEOUT_MINUTES,
-  MAX_DELIVERY_DISTANCE_KM,
   OPS_MONITOR_5XX_THRESHOLD,
   OPS_MONITOR_ALERT_COOLDOWN_MINUTES,
   OPS_MONITOR_ERROR_RATE_THRESHOLD,
@@ -207,14 +206,14 @@ import {
 } from "./services/order/order.service.js";
 // V2 重构 M3 Round C.2 / D.1：dispatch/risk/marketing 域临时占位（M4/M5 在本 service 内深化）
 import {
-  calcAdjustedEta,
   ensureRiderCapacityAvailable,
   getWarehouseCapacityStatus,
   listRiderWorkloads,
   pickRiderForTimeoutDispatch,
   riders,
-  selectWarehouseByRules
 } from "./services/dispatch/capacity.service.js";
+// V2 重构 M4.1：warehouse 域抽出
+import { buildDispatchDecision } from "./services/warehouse/warehouse.service.js";
 import {
   evaluateRiskForOrderRequest,
   hitBlockedAddressKeyword
@@ -682,11 +681,6 @@ function buildOpsDashboardOverview({
 
 // attachAvailableStock 已迁至 routes/catalog.routes.js（M2 Round C）
 
-async function findBestWarehouse(lat, lng) {
-  const selection = await selectWarehouseByRules(lat, lng);
-  return selection.best;
-}
-
 // canFulfillAllItems 已迁至 services/order/reservation.service.js（M3 Round C.1）
 
 // selectWarehouseByRules / getWarehouseCapacityStatus 已迁至 services/dispatch/capacity.service.js（M3 Round C.2，M4 深化）
@@ -703,45 +697,6 @@ async function findBestWarehouse(lat, lng) {
 // normalizeChannelCode / applyMarketingDiscountToSummary 已迁至 services/marketing/pricing.service.js（M3 Round C.2，M5 深化）
 
 // ensureCouponTemplate / grantExclusiveCouponsForUser 已迁至 services/coupon/exclusive-grant.service.js（M3 Round D.3a）
-
-async function buildDispatchDecision(lat, lng) {
-  const selection = await selectWarehouseByRules(lat, lng);
-  const best = selection.best;
-  if (!best) {
-    if (selection.rawCandidates.length > 0 && selection.withinDistanceCandidates.length === 0) {
-      return {
-        serviceable: false,
-        code: "OUT_OF_MAX_DISTANCE",
-        message: `可选仓配送距离超过 ${MAX_DELIVERY_DISTANCE_KM}km，暂不支持配送`
-      };
-    }
-    return {
-      serviceable: false,
-      code: "OUT_OF_ZONE",
-      message: "当前位置暂无可配送前置仓"
-    };
-  }
-
-  const { warehouse, route } = best;
-  const capacity = getWarehouseCapacityStatus(warehouse.id);
-  const adjustedEtaMinutes = calcAdjustedEta(route.etaMinutes, capacity.etaMultiplier);
-  return {
-    serviceable: true,
-    warehouse: {
-      id: warehouse.id,
-      name: warehouse.name,
-      city: warehouse.city,
-      businessHours: warehouse.businessHours,
-      distanceKm: Number(route.distanceKm.toFixed(2)),
-      etaMinutes: adjustedEtaMinutes,
-      baseEtaMinutes: route.etaMinutes,
-      deliveryFee: estimateDeliveryFee(route.distanceKm),
-      routeProvider: route.provider,
-      serviceCheck: "polygon",
-      capacity
-    }
-  };
-}
 
 // validateAndPriceOrder 已迁至 services/order/order.service.js（M3 Round C.2）
 
