@@ -1,10 +1,22 @@
 openapi: 3.0.3
 info:
   title: 酒局急送 API
-  version: 1.0.0
-  description: 核心下单、履约、售后、运营接口契约（V1）。
+  version: 1.1.0
+  description: |
+    V2 重构终态契约（M3-M10 收口）。
+
+    完整路由清单见 docs/api-design.md（109 routes，18 routes/*.routes.js 文件）。
+    本文档覆盖 8 个核心 C 端契约 + 5 个高频 C 端/admin 流（共 13 path），其余 96
+    路径作为 V2 后续运营事项渐进补全。
+
+    契约测试入口：backend/scripts/contract-test.mjs（assertOpenApiDoc 硬验证 8 path
+    snippets：/health, /api/dispatch/match, /api/catalog, /api/order/{preview,
+    reserve,create,pay}, /api/aftersale/apply）。
 servers:
   - url: http://127.0.0.1:3100
+    description: 本地开发
+  - url: https://prod-d9g4vg1dibd0fc49f.cloud.tcb.qcloud.la
+    description: 微信云托管（占位）
 paths:
   /health:
     get:
@@ -32,6 +44,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DispatchMatchResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /api/dispatch/board:
+    get:
+      summary: 履约看板（ops/warehouse）
+      description: |
+        返回订单/骑手/超时聚合视图。需要 x-role=ops|warehouse|admin。
+      responses:
+        "200":
+          description: 看板数据
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DispatchBoardResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
   /api/catalog:
     get:
       summary: 仓商品列表
@@ -48,6 +76,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CatalogResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
   /api/order/preview:
     post:
       summary: 下单预检
@@ -64,9 +94,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrderPreviewResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
   /api/order/reserve:
     post:
-      summary: 库存预占
+      summary: 库存预占 + 锁价（5 分钟有效）
       requestBody:
         required: true
         content:
@@ -80,9 +112,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrderReserveResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
   /api/order/create:
     post:
-      summary: 创建订单
+      summary: 创建订单（基于 reservationToken）
       requestBody:
         required: true
         content:
@@ -93,6 +127,8 @@ paths:
               properties:
                 reservationToken:
                   type: string
+                idempotencyKey:
+                  type: string
       responses:
         "200":
           description: 创建成功
@@ -100,9 +136,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrderCreateResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
   /api/order/pay:
     post:
-      summary: 支付订单
+      summary: 支付订单（mock 或微信支付）
       requestBody:
         required: true
         content:
@@ -120,6 +158,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrderStatusResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /api/order/cancel:
+    post:
+      summary: 取消订单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId:
+                  type: string
+                reason:
+                  type: string
+                  default: USER_CANCELLED
+      responses:
+        "200":
+          description: 取消成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderStatusResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
   /api/aftersale/apply:
     post:
       summary: 申请售后
@@ -138,6 +203,12 @@ paths:
                   enum: [REFUND, RETURN, RESEND, TICKET]
                 reason:
                   type: string
+                refundAmount:
+                  type: number
+                attachments:
+                  type: array
+                  items:
+                    type: string
       responses:
         "200":
           description: 申请成功
@@ -145,8 +216,92 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AfterSaleApplyResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /api/aftersale/list:
+    get:
+      summary: 售后工单列表
+      parameters:
+        - name: orderId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 售后列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AfterSaleListResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /api/member/profile:
+    get:
+      summary: 会员档案
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 档案数据
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberProfileResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /api/meta/permissions:
+    get:
+      summary: 权限策略元数据
+      description: |
+        返回 4 套 ROLE_* 表 + 版本/effectiveAt/features/experiments。
+        小程序登录后拉取，作为 applyPermissionSnapshot 入参。
+      responses:
+        "200":
+          description: 权限快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PermissionsSnapshotResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
 components:
+  responses:
+    ErrorResponse:
+      description: 通用错误
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: |
+            INVALID_INPUT / INVALID_ITEM / OUT_OF_STOCK / OUT_OF_MAX_DISTANCE /
+            FORBIDDEN / IDEMPOTENT_CONFLICT / STATE_TRANSITION_INVALID /
+            INTERNAL_ERROR 等。完整清单见 docs/api-design.md §1.4。
+        message:
+          type: string
+        hint:
+          type: string
     GeoInput:
       type: object
       required: [lat, lng]
@@ -175,6 +330,32 @@ components:
           type: boolean
         warehouse:
           $ref: "#/components/schemas/WarehouseInfo"
+        message:
+          type: string
+    DispatchBoardResponse:
+      type: object
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderCore"
+        riders:
+          type: array
+          items:
+            type: object
+            properties:
+              riderId:
+                type: string
+              name:
+                type: string
+              status:
+                type: string
+              workload:
+                type: integer
+        timeoutOrders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderCore"
     CatalogItem:
       type: object
       properties:
@@ -219,6 +400,8 @@ components:
           type: boolean
         selectedAddressText:
           type: string
+        couponCode:
+          type: string
         items:
           type: array
           items:
@@ -230,11 +413,24 @@ components:
           type: number
         itemCount:
           type: integer
+        payable:
+          type: number
+        discounts:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+              amount:
+                type: number
     OrderPreviewResponse:
       type: object
       properties:
         summary:
           $ref: "#/components/schemas/OrderSummary"
+        etaMinutes:
+          type: integer
     Reservation:
       type: object
       properties:
@@ -242,6 +438,8 @@ components:
           type: string
         expiresAt:
           type: integer
+        tradeNo:
+          type: string
     OrderReserveResponse:
       type: object
       properties:
@@ -254,10 +452,18 @@ components:
       properties:
         orderId:
           type: string
+        tradeNo:
+          type: string
         status:
           type: string
+          description: |
+            CREATED / PAID / FULFILLING / COMPLETED / CANCELLED / EXPIRED 等。
         warehouseId:
           type: string
+        payable:
+          type: number
+        etaMinutes:
+          type: integer
     OrderCreateResponse:
       type: object
       properties:
@@ -277,13 +483,68 @@ components:
           type: string
         type:
           type: string
+          enum: [REFUND, RETURN, RESEND, TICKET]
         status:
+          type: string
+          description: |
+            APPLIED / APPROVED / PROCESSING / COMPLETED / REJECTED 等。
+        reason:
+          type: string
+        refundAmount:
+          type: number
+        createdAt:
+          type: integer
+        createdAtText:
           type: string
     AfterSaleApplyResponse:
       type: object
       properties:
         ticket:
           $ref: "#/components/schemas/AfterSaleTicket"
+    AfterSaleListResponse:
+      type: object
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/AfterSaleTicket"
+    MemberProfileResponse:
+      type: object
+      properties:
+        member:
+          type: object
+          properties:
+            memberId:
+              type: string
+            level:
+              type: string
+            points:
+              type: integer
+            growth:
+              type: integer
+        recentOrders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderCore"
+    PermissionsSnapshotResponse:
+      type: object
+      properties:
+        version:
+          type: string
+        effectiveAt:
+          type: string
+        features:
+          type: object
+        experiments:
+          type: object
+        policy:
+          type: object
+        menuPolicy:
+          type: object
+        buttonPolicy:
+          type: object
+        dataScopePolicy:
+          type: object
     HealthResponse:
       type: object
       properties:
@@ -296,3 +557,10 @@ components:
           properties:
             dbPath:
               type: string
+        dispatch:
+          type: object
+        wechatOpenApiSecurity:
+          type: object
+          properties:
+            ready:
+              type: boolean
