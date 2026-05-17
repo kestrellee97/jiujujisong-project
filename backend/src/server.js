@@ -140,7 +140,7 @@ import {
   getFinanceDailyReport,
   getFinanceMonthlyReport,
   listFinanceLedger
-} from "./finance.js";
+} from "./services/finance/finance.service.js";
 // trade.service.js 的 createTradeRecord / getTradeRecord / listTradeRecords / nextTradeNo /
 // splitCartItemsByWarehouse 已全部由 routes/trade.routes.js 直接 import（M3 Round D.2）
 // V2 重构 M3 Round C.5 / D.1：aftersale 域抽出（+ D.1 commit 4 加 runRefundReconcileSweep + runAfterSaleSlaSweep）

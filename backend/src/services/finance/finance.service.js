@@ -1,4 +1,12 @@
-import { createFinanceRepository } from "./repositories/finance-repository.js";
+// V2 重构 M5.1：finance 域抽出
+// 来源：backend/src/finance.js 整体搬迁（431 行，5 export，业务行为零变化）
+// 内部：finance ledger (payment / refund) + daily/monthly report
+// 调用方：
+//   - services/aftersale/refund-ledger.service.js#recordRefundFinanceLedger (薄包装 recordRefundLedger)
+//   - services/payment/payment-ledger.service.js#recordPaymentFinanceLedger (薄包装 recordPaymentLedger)
+//   - server.js 中 3 个 finance route handler（M5.3 实迁到 routes/finance.routes.js）
+
+import { createFinanceRepository } from "../../repositories/finance-repository.js";
 
 const {
   financeLedgerEntries,

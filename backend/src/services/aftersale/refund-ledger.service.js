@@ -13,7 +13,7 @@
 // doc-aligned：§三 Round A 表把 recordRefundFinanceLedger 标到这里
 // M5 aftersale 深化时再视情况是否合进 refund.service.js。
 
-import { recordRefundLedger } from "../../finance.js";
+import { recordRefundLedger } from "../finance/finance.service.js";
 
 export function recordRefundFinanceLedger({
   ticket,

@@ -6,7 +6,7 @@
 //   - server.js L756-777 recordPaymentFinanceLedger
 //   - server.js L779-818 recordPaidChannelEvent
 
-import { recordPaymentLedger } from "../../finance.js";
+import { recordPaymentLedger } from "../finance/finance.service.js";
 import { recordAbOrderPaidConversion, recordChannelEvent } from "../../marketing.js";
 import { logWarn } from "../../logger.js";
 import { normalizeChannelCode } from "../marketing/pricing.service.js";
