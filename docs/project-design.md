@@ -92,40 +92,74 @@
 3. `product-center.js`：SPU/SKU 规则、批次库存、定价规则计算。
 4. 其他领域模块（订单/支付/售后/风控/营销）独立演进。
 
-### 4.2 本次代码改动要点
+### 4.2 V2 重构终态目录树（M3-M10 收口）
 
-1. `backend/src/data.js`
-   - 从静态常量改为关系型存储驱动（种子文件外置）。
-   - 新增建表、种子灌库、主数据读写能力。
-2. `backend/src/state-store.js`
-   - 暴露统一 DB 连接供关系型模块复用。
-   - 启动执行 `schema_migrations`。
-3. `backend/src/product-center.js`
-   - 批次库存更新时同步回写关系型商品库存。
-4. `backend/src/order.js` / `backend/src/payment.js`
-   - 订单/支付/售后持久化由 `state_kv` 迁移到关系型表。
-5. `backend/src/repositories/*`
-   - 已抽离平台支撑仓储层（`product-center`、`risk-control`、`finance`、`audit`、`idempotency`、`aftersale-sla`、`permission-policy`）。
-   - 业务模块仅保留领域逻辑与流程编排，SQL/持久化细节下沉到 repository。
-6. 仓储层覆盖扩展（2026-05-08）：
-   - 交易主链路：`order`、`payment`、`trade-center`、`cart-service`
-   - 用户增长链路：`member`、`coupon`、`marketing`
-   - 当前 `backend/src/*.js` 业务模块已不直接读取 `state_kv`，兼容读取统一收敛在 `backend/src/repositories/*`。
+V2 重构（M3-M9）后 `backend/src/` 完全分层；详细执行日志见 `docs/refactor/M{3..10}-execution-log.md`。
+
+```
+backend/src/
+├── bootstrap.js              ← entrypoint（保留）
+├── server.js                 ← 73 行 infrastructure wiring（M8 终态）
+├── .eslint-layer-baseline.json  ← 0 violations
+│
+├── bootstrap/                ← M1 R2（DB / schema / seeds）
+├── config/                   ← M1 R1（constants.js + 28 constants）
+├── jobs/                     ← M1 R3（5 sweeper schedulers）
+├── middlewares/              ← M1-M3（auth / trace / error-handler / idempotency-wrapper）
+├── realtime/                 ← M1 R3（ws-server）
+├── repositories/             ← 17 文件（domain repos + state-store + map-store + relational-map-store）
+├── routes/                   ← 18 文件，109 routes（M2-M7）
+├── services/                 ← 19 子域（M3-M8）
+└── utils/                    ← 9 文件（M1 + M8）
+```
+
+**services/ 19 子域**（M8 终态）：
+
+- 核心域：`order`（7）/ `aftersale`（5）/ `payment`（3）/ `trade`（1）
+- 物理域：`dispatch`（1）/ `warehouse`（2）/ `inventory`（1）
+- 商品域：`catalog`（3）/ `shop`（1）/ `address`（1）/ `cart`（1）/ `coupon`（2）/ `member`（1）/ `marketing`（6）
+- Meta：`risk`（2）/ `permission`（1）/ `audit`（1）/ `finance`（1）/ `ops`（1）
+
+**Store 单例 pattern**（M3 / M6 / M8 三处确立）：
+- `services/order/order-store.js` —— 跨 order 子 service 共享状态
+- `services/marketing/marketing-store.js` —— 跨 marketing 4 子 service 共享配置
+- `services/catalog/catalog-store.js` —— 跨 catalog / inventory 共享商品索引
+
+**关键文件 V2 终态行数**（V1 god-files 全部物理删除）：
+- `server.js`：6001 → 73（-98.8%）
+- `backend/src/` 根目录 .js 文件数：27 → 2
+- 路由迁移：109 条（18 个 routes/*.routes.js 文件）
+- god-files 删除/拆分：20 个（M3 + M5-M8）
+- ESLint 0 violations 持续：M3-M9 共 7 个里程碑
 
 ## 5. 前端模块化约束（开发阶段）
 
-### 5.0 C 端与后台隔离（2026-05-12）
+### 5.0 C 端与后台物理边界（M9 终态）
 
-1. 消费者小程序只注册真实 C 端页面：
-   - 首页、分类、购物车、订单、我的、商品详情、确认订单、搜索、地址、用户售后入口。
-2. 开发/后台页面不再注册到 C 端 `app.json`：
-   - `qa-center`
-   - `ops-console`
-   - `dispatch-board`
-   - `audit-logs`
-   - `order-state-alerts`
-3. 后台和验收能力代码暂时保留，后续应迁移到独立后台小程序或 Web Admin。
-4. C 端页面禁止展示调试、验收、运营、履约看板等内部信息。
+M9 落地双小程序架构，C 端 / admin 物理剥离：
+
+**`miniprogram/`（C 端，customer 角色独占）** —— 6 页面：
+- `index`：首页（仓位匹配 + 商品聚合 + 下单入口）
+- `member-center`：会员中心（档案 + 权益 + 优惠券）
+- `order-list`：订单列表
+- `order-detail`：订单详情
+- `aftersale`：售后申请入口
+- `aftersale-list`：售后工单列表（C 端 read-only；admin 操作通过 wx:if canReview 门禁）
+
+API 端点：`api.js` 仅 28 个 export，对应 C 端必需契约（订单 / 会员 / 售后 / 地址 / 商品 / 仓位匹配）。
+权限：`permission.js` 仅 customer 角色定义。
+
+**`admin-miniprogram/`（后台，4 admin 角色）** —— 5 页面：
+- `ops-console`：运营控制台（仪表板 + 配置中心 + 状态机）
+- `dispatch-board`：履约看板（订单 + 骑手 + 超时聚合）
+- `qa-center`：验收中心（全链路 mock）
+- `audit-logs`：审计日志查询
+- `order-state-alerts`：状态机告警
+
+API 端点：`api.js` 32 个 export，对应 ops/dispatch/risk/admin-marketing 等 admin 契约。
+权限：`permission.js` 含 ops / warehouse / finance / admin 4 角色。
+
+两个小程序 appid 独立，发布渠道分离。详 M9 execution log `docs/refactor/M9-execution-log.md`。
 
 ### 5.1 页面结构规范
 

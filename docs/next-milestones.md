@@ -1,6 +1,43 @@
-# 酒局急送下一阶段执行清单（V2）
+# 酒局急送下一阶段执行清单（V2 主体完成态）
 
-更新时间：2026-05-08
+更新时间：2026-05-17（M10 V2 重构主体收官）
+
+---
+
+## V2 重构主体 ✓ 完成（2026-05-14 → 2026-05-17）
+
+7 个里程碑（M3-M9）+ M10 doc 收口全部完成：
+
+| 里程碑 | 内容 | 主要产物 |
+|---|---|---|
+| M3 | order / trade / payment 域重构 | server.js 6001 → 2585，25 路由迁出 |
+| M4 | dispatch / warehouse 域 | server.js 2585 → 2244，13 路由迁出 |
+| M5 | aftersale / refund / finance 域 | server.js 2244 → 2031，aftersale.service 拆 3 子 |
+| M6 | marketing / coupon / member 域 | server.js 2031 → 1570，marketing 4 子 + marketing-store |
+| M7 | risk / permission / audit / ops 域 | server.js 1570 → 221，30 路由迁出 |
+| M8 | 老代码清理 + 终极 slim | server.js 221 → **73 行**，backend/src 根目录 2 文件 |
+| M9 | C 端 / admin 物理边界 | 双小程序架构（miniprogram + admin-miniprogram） |
+| M10 | docs + openapi 收口 | api-design.md 109 路由全覆盖；openapi v1.1.0 + Error schema |
+
+**V2 战果**：server.js 6001 → 73 行（-98.8%）/ 109 路由 / 19 services 子域 / 17 repositories / 9 utils / ESLint 0 violations 持续 7 个里程碑 / test:all 9/9 全程绿 / C 端 vs admin 物理分离。
+
+详细记录：`docs/refactor/M{3..10}-execution-log.md` + `docs/refactor/M3-M9-deviations.md`（50 项 plan vs 现实 trade-off 汇总）。
+
+---
+
+## V2 后续运营事项（M10 之后渐进推进）
+
+### 文档 / 契约
+- **openapi.v1.yaml 全量覆盖**：M10.2 覆盖核心 13 path；剩 96 路由按 PR 渐进补 spec
+- **SDK 生成 / Postman 集合导出**：openapi 全量后启动
+- **错误码完整登记**：当前 api-design §1.4 列举 7 项；全量 ~30 项散落 service 层，可抽 `backend/src/errors/` 自动反向生成
+
+### 微信开发者工具手动验证（M9 留待）
+- admin-miniprogram/project.config.json 填真实 admin appid（当前为 placeholder `touristappid`）
+- 加载 admin-miniprogram/ 逐 5 ops 页面验证渲染
+- 加载 miniprogram/ 跑 C 端关键路径：index → 选仓 → 浏览 → 下单 → 订单详情 → 申请售后
+
+---
 
 ## 里程碑 A（先做，影响联调效率）
 
