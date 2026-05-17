@@ -32,12 +32,6 @@ import {
   updatePermissionPolicyConfig
 } from "./permission-policy.js";
 import {
-  appendAfterSaleSlaRun,
-  listAfterSaleSlaRuns,
-  markAfterSaleAlerted,
-  shouldAlertAfterSale
-} from "./aftersale-sla.js";
-import {
   canTriggerOpsAlert,
   getOpsMetricsSummary,
   markOpsAlertTriggered,
@@ -143,16 +137,22 @@ import {
 } from "./services/finance/finance.service.js";
 // trade.service.js 的 createTradeRecord / getTradeRecord / listTradeRecords / nextTradeNo /
 // splitCartItemsByWarehouse 已全部由 routes/trade.routes.js 直接 import（M3 Round D.2）
-// V2 重构 M3 Round C.5 / D.1：aftersale 域抽出（+ D.1 commit 4 加 runRefundReconcileSweep + runAfterSaleSlaSweep）
+// V2 重构 M5.2：aftersale 域拆 review/refund/sla 三子 service
+import { listAfterSaleTicketsForAnalytics } from "./services/aftersale/review.service.js";
 import {
   appendRefundReconcileRun,
   listRefundReconcileCandidates,
   listRefundReconcileRuns,
-  listAfterSaleTicketsForAnalytics,
   markAfterSaleRefundProbe,
-  runAfterSaleSlaSweep,
   runRefundReconcileSweep
-} from "./services/aftersale/aftersale.service.js";
+} from "./services/aftersale/refund.service.js";
+import {
+  appendAfterSaleSlaRun,
+  listAfterSaleSlaRuns,
+  markAfterSaleAlerted,
+  runAfterSaleSlaSweep,
+  shouldAlertAfterSale
+} from "./services/aftersale/sla.service.js";
 // V2 重构 M3 Round C.4 / D.1 / D.3a：fulfillment 域抽出（+ D.1 commit 3 加 runDispatchTimeoutReassignSweep, + D.3a 加 issueMemberRewardForCompletedOrder）
 import {
   runDispatchTimeoutReassignSweep,
