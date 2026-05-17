@@ -35,7 +35,7 @@ import {
   adjustMemberPoints,
   getMemberBenefitsSnapshot,
   recordMemberOrderCompletion
-} from "../../member.js";
+} from "../member/member.service.js";
 import {
   listDispatchTimeoutOrders,
   markOrderMemberRewardIssued

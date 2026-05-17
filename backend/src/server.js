@@ -65,7 +65,7 @@ import {
   quoteCouponDiscount,
   releaseCouponForOrder,
   upsertCoupon
-} from "./coupon.js";
+} from "./services/coupon/coupon.service.js";
 import {
     listFullReductionRules,
   resolveBestFullReductionRule,
@@ -88,7 +88,7 @@ import {
   getMemberBenefitsSnapshot,
   getMemberProfile,
   listMemberPointsLedger
-} from "./member.js";
+} from "./services/member/member.service.js";
 import {
   evaluateOrderRisk,
   getCityCompliancePolicy,

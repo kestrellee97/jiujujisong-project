@@ -1,4 +1,12 @@
-import { createCouponRepository } from "./repositories/coupon-repository.js";
+// V2 重构 M6.2：coupon 域抽出
+// 来源：backend/src/coupon.js 整体搬迁（421 行，7 export，业务行为零变化）
+// 调用方：
+//   - services/coupon/exclusive-grant.service.js (M3 D.3a-1 placeholder)
+//   - services/order/order.service.js (consumeCouponForOrder/quote/release)
+//   - services/inventory/stock-settle.service.js (releaseCouponForOrder)
+//   - routes/{coupon,member}.routes.js (待 M6.3 实迁后)
+
+import { createCouponRepository } from "../../repositories/coupon-repository.js";
 
 const {
   coupons,

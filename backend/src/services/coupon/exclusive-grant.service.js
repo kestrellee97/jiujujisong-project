@@ -8,7 +8,7 @@
 //   - server.js L826-848 ensureCouponTemplate（私有，仅 grantExclusiveCouponsForUser 调用）
 //   - server.js L850-885 grantExclusiveCouponsForUser
 
-import { claimCouponForUser, upsertCoupon } from "../../coupon.js";
+import { claimCouponForUser, upsertCoupon } from "./coupon.service.js";
 import { DELIVERY_DELAY_COMPENSATION_COUPON_CODE } from "../../config/constants.js";
 
 const EXCLUSIVE_COUPON_DEFS = {

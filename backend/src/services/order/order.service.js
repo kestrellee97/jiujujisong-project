@@ -21,8 +21,8 @@
 import { catalogByWarehouse, warehouses } from "../../data.js";
 import { MAX_DELIVERY_DISTANCE_KM, STOCK_DEDUCT_POLICY } from "../../config/constants.js";
 import { estimateDeliveryFee, haversineKm } from "../../lbs.js";
-import { consumeCouponForOrder, quoteCouponDiscount, releaseCouponForOrder } from "../../coupon.js";
-import { getMemberBenefitsSnapshot, getMemberDispatchPriority } from "../../member.js";
+import { consumeCouponForOrder, quoteCouponDiscount, releaseCouponForOrder } from "../coupon/coupon.service.js";
+import { getMemberBenefitsSnapshot, getMemberDispatchPriority } from "../member/member.service.js";
 import { recordChannelEvent } from "../marketing/channel-attribution.service.js";
 import { resolveSkuOrderLine } from "../../product-center.js";
 import { getRouteEstimate } from "../../route.js";

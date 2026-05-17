@@ -1,4 +1,11 @@
-import { createMemberRepository } from "./repositories/member-repository.js";
+// V2 重构 M6.2：member 域抽出
+// 来源：backend/src/member.js 整体搬迁（311 行，6 export，业务行为零变化）
+// 调用方：
+//   - services/order/order.service.js (getMemberBenefitsSnapshot, getMemberDispatchPriority)
+//   - services/order/fulfillment.service.js (recordMemberOrderCompletion 等)
+//   - routes/member.routes.js (待 M6.3 实迁后)
+
+import { createMemberRepository } from "../../repositories/member-repository.js";
 
 const {
   members,

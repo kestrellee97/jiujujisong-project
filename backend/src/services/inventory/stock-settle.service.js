@@ -10,7 +10,7 @@
 // M3 临时占位，M5/M6 inventory 域深化时在本 service 内重组。
 
 import { catalogByWarehouse } from "../../data.js";
-import { releaseCouponForOrder } from "../../coupon.js";
+import { releaseCouponForOrder } from "../coupon/coupon.service.js";
 import { getOrder, markOrderStockRestored } from "../order/order.service.js";
 import { releaseStockLock } from "../order/reservation.service.js";
 
