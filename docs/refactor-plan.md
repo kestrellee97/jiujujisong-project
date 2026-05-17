@@ -369,6 +369,8 @@ pages/order-state-alerts/index
 - 验收：5 脚本全绿 + aftersale-progress 脚本绿
 
 ### M6 — Marketing / Coupon / Member 域重构（1.5 天）
+> **状态**：✓ 已完成 2026-05-17，HEAD `7fa38b5`（server.js 2031 → 1570；marketing.js 拆 4 子 service + marketing-store 单例；coupon.js + member.js 直搬；3 个 god-file 删除 1564 行；17 路由实迁到 routes/{marketing,coupon,member}），详见 [`refactor/M6-execution-log.md`](refactor/M6-execution-log.md)
+>
 - `marketing.js` 拆 4 个 service
 - 验收：5 脚本全绿；运营后台跑一次满减/AB 配置
 
