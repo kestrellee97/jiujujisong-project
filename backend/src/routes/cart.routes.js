@@ -17,7 +17,7 @@ import {
   setUserCartAddress,
   updateUserCartItem
 } from "../services/cart/cart.service.js";
-import { enrichCartForShop } from "../c-end-shop.js";
+import { enrichCartForShop } from "../services/shop/shop.service.js";
 
 const router = Router();
 

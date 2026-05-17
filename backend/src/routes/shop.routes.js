@@ -10,7 +10,7 @@ import {
   getShopProduct,
   listShopCategories,
   listShopProducts
-} from "../c-end-shop.js";
+} from "../services/shop/shop.service.js";
 import { buildDispatchDecision } from "../services/warehouse/warehouse.service.js";
 
 const router = Router();

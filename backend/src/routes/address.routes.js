@@ -10,7 +10,7 @@ import {
   listUserAddresses,
   setDefaultUserAddress,
   upsertUserAddress
-} from "../c-end-shop.js";
+} from "../services/address/address.service.js";
 import { resolveActor } from "../middlewares/auth.js";
 import { buildDispatchDecision } from "../services/warehouse/warehouse.service.js";
 
