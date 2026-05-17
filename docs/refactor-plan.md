@@ -382,6 +382,8 @@ pages/order-state-alerts/index
 - 验收：5 脚本全绿 + permission-policy 脚本绿
 
 ### M8 — 老代码清理（0.5 天）
+> **状态**：✓ 已完成 2026-05-17，HEAD `f0142d0`（server.js 221 → **73 行**，backend/src/ 根目录只剩 server.js + bootstrap.js，6 utility → utils/，4 god-file 整搬 + c-end-shop 拆 shop+address + product-center 拆 catalog+inventory；新增 3 个 services 子域，ESLint baseline 元数据 finalize 为 V2 完成态），详见 [`refactor/M8-execution-log.md`](refactor/M8-execution-log.md)
+>
 - 删除 `backend/src/` 下所有未迁移的旧文件
 - server.js 瘦到 ≤ 80 行
 - ESLint baseline 白名单清空
