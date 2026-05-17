@@ -1,4 +1,4 @@
-import { ensureStoreTable, loadStoreMap, persistStoreGroup } from "../relational-map-store.js";
+import { ensureStoreTable, loadStoreMap, persistStoreGroup } from "./relational-map-store.js";
 
 function toBoolean(value, fallback = false) {
   if (value === undefined) {
