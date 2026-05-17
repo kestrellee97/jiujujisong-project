@@ -4,15 +4,8 @@
 
 import { Router } from "express";
 import { catalogByWarehouse } from "../services/warehouse/data.service.js";
-import {
-  getWarehouseCatalogItems,
-  listInventoryBatches,
-  listSkuCatalog,
-  listSpuCatalog,
-  upsertInventoryBatch,
-  upsertSkuRule,
-  upsertSpu
-} from "../product-center.js";
+import { getWarehouseCatalogItems, listSkuCatalog, listSpuCatalog, upsertSkuRule, upsertSpu } from "../services/catalog/catalog.service.js";
+import { listInventoryBatches, upsertInventoryBatch } from "../services/catalog/inventory.service.js";;
 import { getAvailableStock } from "../services/order/reservation.service.js";
 import { requireRoles } from "../middlewares/auth.js";
 

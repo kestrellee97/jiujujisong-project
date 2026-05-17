@@ -24,7 +24,7 @@ import { estimateDeliveryFee, haversineKm } from "../../utils/lbs.js";
 import { consumeCouponForOrder, quoteCouponDiscount, releaseCouponForOrder } from "../coupon/coupon.service.js";
 import { getMemberBenefitsSnapshot, getMemberDispatchPriority } from "../member/member.service.js";
 import { recordChannelEvent } from "../marketing/channel-attribution.service.js";
-import { resolveSkuOrderLine } from "../../product-center.js";
+import { resolveSkuOrderLine } from "../catalog/catalog.service.js";;
 import { getRouteEstimate } from "../../utils/route.js";
 import { logWarn } from "../../utils/logger.js";
 import { orders } from "./order-store.js";

@@ -1,20 +1,17 @@
-import { catalogByWarehouse, updateCatalogStock } from "./services/warehouse/data.service.js";
-import { createProductCenterRepository } from "./repositories/product-center-repository.js";
+// V2 重构 M8.6：catalog 域抽出（SPU/SKU + 商品展示组装）
+// 拆自 backend/src/product-center.js（M8.6）
 
-const {
-  spus,
-  skuRules,
+import { catalogByWarehouse, updateCatalogStock } from "../warehouse/data.service.js";
+import {
   inventoryBatchesByWhSku,
-  persist: persistProductCenterStores
-} = createProductCenterRepository();
-
-let persistTimer = null;
+  schedulePersist,
+  skuRules,
+  spus
+} from "./catalog-store.js";
 
 function now() {
   return Date.now();
 }
-
-persistProductCenterStores();
 
 function normalizeSkuId(skuId) {
   return String(skuId || "").trim();
@@ -28,16 +25,6 @@ function normalizeWhSkuKey(warehouseId, skuId) {
   return `${String(warehouseId || "").trim()}::${String(skuId || "").trim()}`;
 }
 
-function schedulePersist() {
-  if (persistTimer) {
-    return;
-  }
-  persistTimer = setTimeout(() => {
-    persistTimer = null;
-    persistProductCenterStores();
-  }, 120);
-}
-
 function toAmount(input, fallback = 0) {
   const value = Number(input);
   if (!Number.isFinite(value) || value < 0) {
@@ -46,6 +33,10 @@ function toAmount(input, fallback = 0) {
   return Number(value.toFixed(2));
 }
 
+function parseRuleTs(value, fallback) {
+  const ts = Number(value);
+  return Number.isFinite(ts) && ts > 0 ? Math.trunc(ts) : fallback;
+}
 function normalizeStatus(status) {
   const value = String(status || "")
     .trim()
@@ -145,14 +136,10 @@ function ensureSkuSeed() {
   }
 }
 
+ensureSkuSeed();
 function getRawCatalogItem(warehouseId, skuId) {
   const items = catalogByWarehouse[String(warehouseId || "").trim()] || [];
   return items.find((item) => item.skuId === skuId) || null;
-}
-
-function parseRuleTs(ts, fallback) {
-  const value = Number(ts);
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function normalizeLadderPrices(list) {
@@ -284,7 +271,8 @@ function getSkuBatchSummary(warehouseId, skuId) {
   };
 }
 
-function refreshCatalogStockByBatches(warehouseId, skuId) {
+
+export function refreshCatalogStockByBatches(warehouseId, skuId) {
   const raw = getRawCatalogItem(warehouseId, skuId);
   if (!raw) {
     return;
@@ -584,57 +572,3 @@ export function resolveSkuOrderLine({
   };
 }
 
-export function listInventoryBatches({ warehouseId = "", skuId = "" } = {}) {
-  const normalizedWarehouseId = String(warehouseId || "").trim();
-  const normalizedSkuId = String(skuId || "").trim();
-  if (!normalizedWarehouseId || !normalizedSkuId) {
-    return [];
-  }
-  const key = normalizeWhSkuKey(normalizedWarehouseId, normalizedSkuId);
-  return (inventoryBatchesByWhSku.get(key) || []).sort(
-    (a, b) => Number(a.expireAt || 0) - Number(b.expireAt || 0)
-  );
-}
-
-export function upsertInventoryBatch(input = {}) {
-  const warehouseId = String(input.warehouseId || "").trim();
-  const skuId = normalizeSkuId(input.skuId);
-  const batchNo = String(input.batchNo || "").trim();
-  const expireAt = parseRuleTs(input.expireAt, now() + 30 * 24 * 3600 * 1000);
-  const qty = Math.max(0, Math.floor(Number(input.qty || 0)));
-  if (!warehouseId || !skuId || !batchNo) {
-    return {
-      ok: false,
-      code: "INVALID_BATCH_INPUT",
-      message: "warehouseId、skuId、batchNo 不能为空"
-    };
-  }
-  const key = normalizeWhSkuKey(warehouseId, skuId);
-  const existing = inventoryBatchesByWhSku.get(key) || [];
-  const next = existing.filter((item) => String(item.batchNo || "").trim() !== batchNo);
-  next.push({
-    batchNo,
-    expireAt,
-    qty,
-    updatedAt: now()
-  });
-  inventoryBatchesByWhSku.set(key, next);
-  refreshCatalogStockByBatches(warehouseId, skuId);
-  schedulePersist();
-  return {
-    ok: true,
-    warehouseId,
-    skuId,
-    batches: listInventoryBatches({ warehouseId, skuId })
-  };
-}
-
-ensureSkuSeed();
-
-process.on("beforeExit", () => {
-  if (persistTimer) {
-    clearTimeout(persistTimer);
-    persistTimer = null;
-  }
-  persistProductCenterStores();
-});

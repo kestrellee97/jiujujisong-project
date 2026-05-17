@@ -5,7 +5,7 @@
 
 import { getStateDb } from "../../repositories/state-store.js";
 import { warehouses } from "../warehouse/data.service.js";
-import { getWarehouseCatalogItems } from "../../product-center.js";
+import { getWarehouseCatalogItems } from "../catalog/catalog.service.js";;
 import { getAvailableStock } from "../order/reservation.service.js";
 
 const db = getStateDb();
