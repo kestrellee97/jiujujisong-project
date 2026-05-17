@@ -354,6 +354,8 @@ pages/order-state-alerts/index
 - 验收：5 脚本全绿 + 新增的 state-machine / fulfillment 脚本全绿；手动走支付链路
 
 ### M4 — Dispatch / Warehouse 域重构（2 天）
+> **状态**：✓ 已完成 2026-05-17，HEAD `271de11`（server.js 2585 → 2244，13 路由实迁到 routes/{dispatch,shop,address}，新增 services/warehouse/warehouse.service.js），详见 [`refactor/M4-execution-log.md`](refactor/M4-execution-log.md)
+>
 范围：抽出 warehouse service、dispatch 11 条路由
 - 落实 §3.3 #3：c-end-shop 的选址逻辑迁出
 - routes/dispatch、routes/shop（再清一遍）替换
