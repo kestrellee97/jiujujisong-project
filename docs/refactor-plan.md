@@ -375,6 +375,8 @@ pages/order-state-alerts/index
 - 验收：5 脚本全绿；运营后台跑一次满减/AB 配置
 
 ### M7 — Risk / Permission / Audit / Ops 域重构（1.5 天）
+> **状态**：✓ 已完成 2026-05-17，HEAD `783e7db`（server.js 1570 → 221，30 路由实迁到 routes/{risk,audit,cart,ops}，4 个 god-file 删除 1327 行，新建 5 个 services 子域：risk-control / permission / audit / cart / ops；runOpsMonitorSweep 抽出 services/ops/monitor.service.js，V2 重构 5 个 sweeper runFn 全部就位），详见 [`refactor/M7-execution-log.md`](refactor/M7-execution-log.md)
+>
 - 拆 permission-policy 为 3 个 service
 - ops.routes.js 是大文件（11 条），按子模块组织
 - 验收：5 脚本全绿 + permission-policy 脚本绿
