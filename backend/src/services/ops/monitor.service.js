@@ -10,14 +10,14 @@ import {
   OPS_MONITOR_FORBIDDEN_THRESHOLD,
   OPS_MONITOR_WINDOW_MINUTES
 } from "../../config/constants.js";
-import { logInfo } from "../../logger.js";
+import { logInfo } from "../../utils/logger.js";
 import {
   canTriggerOpsAlert,
   getOpsMetricsSummary,
   markOpsAlertTriggered,
   shouldSendOpsHealthAlert
 } from "../../utils/monitoring.js";
-import { sendOpsHealthAlert } from "../../alerts.js";
+import { sendOpsHealthAlert } from "../../utils/alerts.js";
 
 export async function runOpsMonitorSweep({ trigger = "scheduler" } = {}) {
   const summary = getOpsMetricsSummary({ windowMinutes: OPS_MONITOR_WINDOW_MINUTES });

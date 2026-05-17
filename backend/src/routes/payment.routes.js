@@ -28,7 +28,7 @@
 
 import { Router } from "express";
 
-import { logInfo, logWarn } from "../logger.js";
+import { logInfo, logWarn } from "../utils/logger.js";
 import { appendAuditLog } from "../services/audit/audit.service.js";
 import {
   registerPaymentCallback,

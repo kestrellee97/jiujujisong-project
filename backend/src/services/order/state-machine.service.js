@@ -26,8 +26,8 @@
 //   setOrderStatusTransitionGuard(({ order, toStatus, context }) =>
 //     ensureOrderStateTransition({ order, toStatus, context }));
 
-import { sendOrderStateMachineAlert } from "../../alerts.js";
-import { logWarn } from "../../logger.js";
+import { sendOrderStateMachineAlert } from "../../utils/alerts.js";
+import { logWarn } from "../../utils/logger.js";
 import { orders } from "./order-store.js";
 import { listOrdersForAnalytics } from "./order.service.js";
 // D.1 commit 2：runOrderTimeoutSweep 搬入；依赖 broadcastOrderUpdate + settleInventoryForCancelledOrder

@@ -9,7 +9,7 @@
 import { recordPaymentLedger } from "../finance/finance.service.js";
 import { recordAbOrderPaidConversion } from "../marketing/ab-experiment.service.js";
 import { recordChannelEvent } from "../marketing/channel-attribution.service.js";
-import { logWarn } from "../../logger.js";
+import { logWarn } from "../../utils/logger.js";
 import { normalizeChannelCode } from "../marketing/pricing.service.js";
 
 export function recordPaymentFinanceLedger({ order, transactionId, source = "payment_callback" }) {

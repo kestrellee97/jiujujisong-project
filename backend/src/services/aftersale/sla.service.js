@@ -13,8 +13,8 @@ import {
   AFTERSALE_REVIEW_SLA_HOURS,
   AFTERSALE_SLA_ALERT_COOLDOWN_MINUTES
 } from "../../config/constants.js";
-import { logInfo, logWarn } from "../../logger.js";
-import { sendAfterSaleSlaAlert } from "../../alerts.js";
+import { logInfo, logWarn } from "../../utils/logger.js";
+import { sendAfterSaleSlaAlert } from "../../utils/alerts.js";
 import { createAfterSaleSlaRepository } from "../../repositories/aftersale-sla-repository.js";
 
 const {

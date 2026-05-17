@@ -4,7 +4,7 @@
 // resolveActor 由调用方传入（暂留 server.js 内，M7 重构 permission 时一并迁出）
 
 import { recordHttpMetric } from "../utils/monitoring.js";
-import { createTraceId, logInfo } from "../logger.js";
+import { createTraceId, logInfo } from "../utils/logger.js";
 
 export function createTraceMiddleware({ resolveActor }) {
   return function traceMiddleware(req, res, next) {

@@ -15,7 +15,7 @@ import { Router } from "express";
 
 import { runWithIdempotency } from "../middlewares/idempotency-wrapper.js";
 import { resolveActor, requireRoles } from "../middlewares/auth.js";
-import { logInfo, logWarn } from "../logger.js";
+import { logInfo, logWarn } from "../utils/logger.js";
 import { appendAuditLog } from "../services/audit/audit.service.js";
 import {
   createAfterSaleTicket,

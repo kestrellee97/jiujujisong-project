@@ -2,7 +2,7 @@
 // 来源：原 server.js 1061-1075（broadcastOrderUpdate）+ 1790-1906（toOrderResponse + computeDeliveryProgress）
 // 设计：toOrderResponse 与 broadcastOrderUpdate 同位（broadcast 内部就是 toOrderResponse 的包装）
 
-import { haversineKm } from "../../lbs.js";
+import { haversineKm } from "../../utils/lbs.js";
 import { broadcastToOrderSubscribers } from "../../realtime/ws-server.js";
 
 function computeDeliveryProgress(order) {

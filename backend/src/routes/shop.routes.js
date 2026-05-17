@@ -4,7 +4,7 @@
 // M4.1 抽 services/warehouse/warehouse.service.js 后解除阻塞）
 
 import { Router } from "express";
-import { parseLatLng } from "../lbs.js";
+import { parseLatLng } from "../utils/lbs.js";
 import {
   buildShopHome,
   getShopProduct,

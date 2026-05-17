@@ -13,7 +13,7 @@
 //     直接调本函数（后两条 handler 在 M4.3+M4.4 commit 中实迁到 routes/{shop,address}.routes.js）
 
 import { MAX_DELIVERY_DISTANCE_KM } from "../../config/constants.js";
-import { estimateDeliveryFee } from "../../lbs.js";
+import { estimateDeliveryFee } from "../../utils/lbs.js";
 import {
   calcAdjustedEta,
   getWarehouseCapacityStatus,

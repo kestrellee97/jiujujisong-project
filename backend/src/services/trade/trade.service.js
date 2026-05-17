@@ -4,7 +4,7 @@
 
 import { createTradeRepository } from "../../repositories/trade-repository.js";
 import { warehouses } from "../../data.js";
-import { getRouteEstimate } from "../../route.js";
+import { getRouteEstimate } from "../../utils/route.js";
 import { MAX_DELIVERY_DISTANCE_KM } from "../../config/constants.js";
 import { normalizeItems } from "../order/order.service.js";
 import { canFulfillAllItems } from "../order/reservation.service.js";

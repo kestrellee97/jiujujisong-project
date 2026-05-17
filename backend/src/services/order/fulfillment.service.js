@@ -30,7 +30,7 @@ import {
   DISPATCH_WAITING_TIMEOUT_MINUTES,
   MEMBER_POINTS_PER_CNY
 } from "../../config/constants.js";
-import { logInfo } from "../../logger.js";
+import { logInfo } from "../../utils/logger.js";
 import {
   adjustMemberPoints,
   getMemberBenefitsSnapshot,

@@ -3,8 +3,8 @@
 // 暂留 server.js，M4.1 抽 services/warehouse/warehouse.service.js 后解除阻塞）
 
 import { Router } from "express";
-import { reverseGeocode } from "../geocoder.js";
-import { parseLatLng } from "../lbs.js";
+import { reverseGeocode } from "../utils/geocoder.js";
+import { parseLatLng } from "../utils/lbs.js";
 import {
   deleteUserAddress,
   listUserAddresses,

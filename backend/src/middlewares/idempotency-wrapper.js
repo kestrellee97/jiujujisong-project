@@ -9,7 +9,7 @@ import {
   completeIdempotency,
   releaseIdempotency
 } from "../idempotency.js";
-import { logError } from "../logger.js";
+import { logError } from "../utils/logger.js";
 
 export async function runWithIdempotency(req, res, { scope, handler }) {
   const idempotencyKey = String(req.headers["x-idempotency-key"] || "").trim();

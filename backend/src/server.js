@@ -17,7 +17,7 @@ import { createTraceMiddleware } from "./middlewares/trace.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { registerRoutes } from "./routes/index.js";
 import { attachRealtimeServer } from "./realtime/ws-server.js";
-import { logInfo, logWarn } from "./logger.js";
+import { logInfo, logWarn } from "./utils/logger.js";
 // state-machine guard wire — server.js 跨域注入 ensureOrderStateTransition 守护
 import {
   ensureOrderStateTransition,
