@@ -1,0 +1,126 @@
+<view class="page">
+  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
+
+  <view class="hero-card">
+    <view class="hero-eyebrow">QA CENTER</view>
+    <view class="hero-title">验收中心</view>
+    <view class="hero-sub">上线前一键链路验收与健康自检</view>
+    <view class="hero-meta">
+      <view class="jjjs-tag jjjs-tag--brand">{{actorRole || '-'}}</view>
+      <view class="jjjs-tag jjjs-tag--warning">{{actorOperator || '-'}}</view>
+    </view>
+    <button type="primary" loading="{{running}}" bindtap="onTapRunChecks">
+      {{running ? '正在执行验收...' : '一键执行验收'}}
+    </button>
+    <view class="nav-row">
+      <button bindtap="onTapBackToHome">回首页</button>
+      <button bindtap="onTapOpenOrderList">订单列表</button>
+      <button bindtap="onTapOpenOpsConsole">运营后台</button>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">执行摘要</view>
+      <view class="sub-text">最近一次验收结果</view>
+    </view>
+    <view class="summary-grid">
+      <view class="summary-item">
+        <view class="summary-label">总检查项</view>
+        <view class="summary-value num">{{summary.total}}</view>
+      </view>
+      <view class="summary-item">
+        <view class="summary-label">通过</view>
+        <view class="summary-value success num">{{summary.passed}}</view>
+      </view>
+      <view class="summary-item">
+        <view class="summary-label">失败</view>
+        <view class="summary-value danger num">{{summary.failed}}</view>
+      </view>
+      <view class="summary-item">
+        <view class="summary-label">耗时</view>
+        <view class="summary-value num">{{summary.durationMs > 0 ? (summary.durationMs + 'ms') : '-'}}</view>
+      </view>
+    </view>
+    <view class="desc">最近执行：{{summary.lastRunAt || '-'}}</view>
+    <view class="desc">执行模式：{{summary.lastMode || '-'}}</view>
+    <view class="desc">导出目录：{{reportDirectory || '-'}}</view>
+    <view class="desc">导出文件：{{reportFilePath || '-'}}</view>
+    <view class="action-row">
+      <button bindtap="onTapRetryFailed" disabled="{{running || summary.failed === 0}}">
+        重试失败项
+      </button>
+      <button bindtap="onTapExportReport" disabled="{{running || !summary.lastRunAt}}">
+        导出JSON报告
+      </button>
+      <button bindtap="onTapCopyReportPath" disabled="{{running}}">
+        复制报告路径
+      </button>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">检查项明细</view>
+      <view class="sub-text">逐项执行状态与耗时</view>
+    </view>
+    <block wx:for="{{steps}}" wx:key="id">
+      <view class="step-row">
+        <view class="step-head">
+          <view class="step-label">{{index + 1}}. {{item.label}}</view>
+          <view class="status-tag {{item.status}}">
+            {{item.status === 'success' ? '通过' : item.status === 'failed' ? '失败' : item.status === 'running' ? '执行中' : '待执行'}}
+          </view>
+        </view>
+        <view class="step-msg">{{item.message}}</view>
+        <view class="step-time">耗时：{{item.durationMs > 0 ? (item.durationMs + 'ms') : '-'}}</view>
+      </view>
+    </block>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">关键产物</view>
+      <view class="sub-text">本次验收链路沉淀数据</view>
+    </view>
+    <view class="desc">仓库：{{artifacts.warehouseName || '-'}} {{artifacts.warehouseId ? ('(' + artifacts.warehouseId + ')') : ''}}</view>
+    <view class="desc">验收 SKU：{{artifacts.skuId || '-'}}</view>
+    <view class="desc">预检实付：¥{{artifacts.previewTotalAmount || 0}}</view>
+    <view class="desc">取消订单：{{artifacts.cancelledOrderId || '-'}}</view>
+    <view class="desc">支付订单：{{artifacts.paidOrderId || '-'}}</view>
+    <view class="desc">售后工单：{{artifacts.afterSaleId || '-'}}</view>
+    <view class="desc">7天GMV：¥{{artifacts.opsGmv || 0}}</view>
+    <view class="desc">近5分钟请求：{{artifacts.opsRequestTotal || 0}}</view>
+    <view class="desc">在途订单：{{artifacts.dispatchBoardOrderCount || 0}}</view>
+    <view class="nav-row">
+      <button
+        bindtap="onTapOpenOrderDetail"
+        data-order-id="{{artifacts.cancelledOrderId}}"
+        disabled="{{!artifacts.cancelledOrderId}}"
+      >
+        查看取消单
+      </button>
+      <button
+        bindtap="onTapOpenOrderDetail"
+        data-order-id="{{artifacts.paidOrderId}}"
+        disabled="{{!artifacts.paidOrderId}}"
+      >
+        查看支付单
+      </button>
+      <button bindtap="onTapOpenAuditByPaidOrder" disabled="{{!artifacts.paidOrderId}}">
+        订单审计
+      </button>
+      <button bindtap="onTapOpenAuditByAfterSale" disabled="{{!artifacts.afterSaleId}}">
+        售后审计
+      </button>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">报告预览</view>
+      <view class="sub-text">JSON 输出</view>
+    </view>
+    <view class="json-preview">{{reportJsonPreview || '尚未导出报告'}}</view>
+  </view>
+</view>

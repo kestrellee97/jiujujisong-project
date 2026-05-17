@@ -1,0 +1,247 @@
+<view class="page">
+  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
+
+  <view class="hero-card">
+    <view class="hero-eyebrow">OPS CONTROL CENTER</view>
+    <view class="hero-title">运营后台</view>
+    <view class="hero-sub">看板监控 · 风控配置 · 权限策略</view>
+    <view class="hero-meta">
+      <view class="jjjs-tag jjjs-tag--brand">角色 {{role}}</view>
+      <view class="jjjs-tag jjjs-tag--warning">数据域 {{dataScopeType}}</view>
+      <view wx:if="{{operator}}" class="jjjs-tag jjjs-tag--success">{{operator}}</view>
+    </view>
+    <button class="hero-btn" bindtap="onTapRefreshAll" loading="{{loadingDashboard || loadingConfig}}">刷新后台数据</button>
+    <view wx:if="{{dataScopeWarehouseIds.length > 0}}" class="hero-detail">仓库域：{{dataScopeWarehouseIds.join('、')}}</view>
+    <view wx:if="{{dataScopeCityCodes.length > 0}}" class="hero-detail">城市域：{{dataScopeCityCodes.join('、')}}</view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">运营看板</view>
+      <view class="sub-text">核心经营指标与趋势</view>
+    </view>
+    <picker
+      mode="selector"
+      range="{{windowDayOptions}}"
+      range-key="label"
+      value="{{windowDayIndex}}"
+      bindchange="onChangeWindowDays"
+    >
+      <view class="picker">统计窗口：{{windowDayOptions[windowDayIndex].label}}</view>
+    </picker>
+    <view wx:if="{{overviewSummary}}">
+      <view class="metric-grid">
+        <view class="metric-item">
+          <view class="metric-value num">{{overviewSummary.gmvText}}</view>
+          <view class="metric-label">GMV</view>
+        </view>
+        <view class="metric-item">
+          <view class="metric-value num">{{overviewSummary.totalOrders}}</view>
+          <view class="metric-label">下单数</view>
+        </view>
+        <view class="metric-item">
+          <view class="metric-value num">{{overviewSummary.conversionRateText}}</view>
+          <view class="metric-label">转化率</view>
+        </view>
+        <view class="metric-item">
+          <view class="metric-value num">{{overviewSummary.onTimeFulfillmentRateText}}</view>
+          <view class="metric-label">履约准时率</view>
+        </view>
+        <view class="metric-item">
+          <view class="metric-value num">{{overviewSummary.refundRateText}}</view>
+          <view class="metric-label">退款率</view>
+        </view>
+        <view class="metric-item">
+          <view class="metric-value num">{{overviewSummary.complaintRateText}}</view>
+          <view class="metric-label">投诉率</view>
+        </view>
+      </view>
+      <view class="desc">平均客单价：{{overviewSummary.avgOrderAmountText}}</view>
+      <view class="desc">取消率：{{overviewSummary.cancelRateText}}</view>
+      <view class="desc">待接单：{{overviewSummary.pendingDispatchOrders}}，风控拦截：{{overviewSummary.riskBlockedCount}}</view>
+      <view class="sub-title">趋势（近 {{windowDayOptions[windowDayIndex].value}} 天）</view>
+      <block wx:for="{{overviewTrend}}" wx:key="day">
+        <view class="trend-row">
+          <view class="trend-day">{{item.day}}</view>
+          <view class="trend-metrics">单量 {{item.orderCount}} / 支付 {{item.paidOrderCount}} / GMV ¥{{item.gmv}}</view>
+        </view>
+      </block>
+    </view>
+    <view wx:else class="muted">暂无看板数据</view>
+    <view wx:if="{{platformMetrics}}" class="meta-chip">
+      平台请求 {{platformMetrics.total}} · 2xx {{platformMetrics.success2xx}} · 4xx {{platformMetrics.client4xx}} · 5xx {{platformMetrics.server5xx}} · P95 {{platformMetrics.p95ElapsedMs}}ms
+    </view>
+    <view wx:if="{{dashboardScope}}" class="meta-chip">
+      应用数据域 {{dashboardScope.scopeType}} / 仓库 {{dashboardScope.warehouseId || '全部'}} / 城市 {{dashboardScope.city || '全部'}}
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">配置中心</view>
+      <view class="sub-text">策略开关与权限灰度管理</view>
+    </view>
+    <view wx:if="{{configCenter}}">
+      <view class="config-grid">
+        <view class="config-item">
+          <view class="config-label">权限版本</view>
+          <view class="config-value">{{configCenter.permission.version}}</view>
+        </view>
+        <view class="config-item">
+          <view class="config-label">风控版本</view>
+          <view class="config-value">{{configCenter.risk.policy.version}}</view>
+        </view>
+        <view class="config-item">
+          <view class="config-label">新人礼活动</view>
+          <view class="config-value">{{configCenter.marketing.newUserGift.campaignId}}</view>
+        </view>
+        <view class="config-item">
+          <view class="config-label">营销规则</view>
+          <view class="config-value">满减 {{configCenter.marketing.fullReductionRuleCount}} / A-B {{configCenter.marketing.abExperimentCount}}</view>
+        </view>
+      </view>
+      <view class="row-buttons">
+        <button bindtap="onTapToggleRiskRealname" disabled="{{!canUpdateRiskPolicy}}">
+          {{configCenter.risk.policy.requireRealName ? '关闭实名校验' : '开启实名校验'}}
+        </button>
+        <button bindtap="onTapToggleNewUserGift" disabled="{{!canUpdateMarketingConfig}}">
+          {{configCenter.marketing.newUserGift.enabled ? '关闭新人礼' : '开启新人礼'}}
+        </button>
+      </view>
+      <view class="sub-title">权限灰度比例（仅管理员）</view>
+      <input
+        class="input"
+        type="number"
+        value="{{rolloutPercentInput}}"
+        placeholder="0-100"
+        bindinput="onInputRolloutPercent"
+      />
+      <button bindtap="onTapSaveRolloutPercent" disabled="{{!canUpdatePermissionPolicy}}">保存灰度比例</button>
+      <view class="sub-title">细粒度权限策略可视化编辑</view>
+      <picker
+        mode="selector"
+        range="{{roleOptions}}"
+        range-key="label"
+        value="{{permissionRoleIndex}}"
+        bindchange="onChangePermissionRole"
+      >
+        <view class="picker">编辑角色：{{roleOptions[permissionRoleIndex].label}}</view>
+      </picker>
+      <view class="policy-group">
+        <view class="group-title">菜单权限</view>
+        <block wx:for="{{permissionMenuEntries}}" wx:key="key">
+          <view class="policy-row">
+            <view class="policy-label">{{item.label}}</view>
+            <switch
+              class="policy-switch"
+              checked="{{item.enabled}}"
+              disabled="{{!canUpdatePermissionPolicy}}"
+              data-key="{{item.key}}"
+              bindchange="onTogglePermissionMenu"
+            />
+          </view>
+        </block>
+      </view>
+      <view class="policy-group">
+        <view class="group-title">按钮权限</view>
+        <block wx:for="{{permissionButtonEntries}}" wx:key="key">
+          <view class="policy-row">
+            <view class="policy-label">{{item.label}}</view>
+            <switch
+              class="policy-switch"
+              checked="{{item.enabled}}"
+              disabled="{{!canUpdatePermissionPolicy}}"
+              data-key="{{item.key}}"
+              bindchange="onTogglePermissionButton"
+            />
+          </view>
+        </block>
+      </view>
+      <view class="policy-group">
+        <view class="group-title">数据域策略</view>
+        <picker
+          mode="selector"
+          range="{{dataScopeTypeOptions}}"
+          range-key="label"
+          value="{{permissionScopeTypeIndex}}"
+          bindchange="onChangePermissionScopeType"
+        >
+          <view class="picker">数据域类型：{{dataScopeTypeOptions[permissionScopeTypeIndex].label}}</view>
+        </picker>
+        <input
+          class="input"
+          value="{{permissionScopeWarehouseIdsInput}}"
+          placeholder="仓库ID，逗号分隔（如 WH001,WH002）"
+          bindinput="onInputPermissionWarehouseIds"
+          disabled="{{!canUpdatePermissionPolicy}}"
+        />
+        <input
+          class="input"
+          value="{{permissionScopeCityCodesInput}}"
+          placeholder="城市编码，逗号分隔（如 SH,BJ）"
+          bindinput="onInputPermissionCityCodes"
+          disabled="{{!canUpdatePermissionPolicy}}"
+        />
+      </view>
+      <view class="action-row">
+        <button bindtap="onTapSavePermissionPolicyDetail" disabled="{{!canUpdatePermissionPolicy}}">
+          保存细粒度权限策略
+        </button>
+        <button bindtap="onTapPreviewPermissionDiff" disabled="{{!canUpdatePermissionPolicy}}">
+          预览变更
+        </button>
+      </view>
+      <view wx:if="{{permissionDiffSummary && canUpdatePermissionPolicy}}" class="policy-diff-card">
+        <view class="group-title">待保存变更摘要</view>
+        <view class="desc">
+          角色 {{permissionDiffSummary.changedRoles}} / 菜单 {{permissionDiffSummary.menuChanged}} / 按钮 {{permissionDiffSummary.buttonChanged}} / 数据域 {{permissionDiffSummary.scopeChanged}}
+        </view>
+        <view wx:if="{{permissionDiffSummary.previewText}}" class="policy-diff-preview">
+          {{permissionDiffSummary.previewText}}
+        </view>
+        <view wx:if="{{!permissionDiffSummary.hasChanges}}" class="muted">当前没有待保存变更</view>
+      </view>
+      <view wx:if="{{canViewOrderStateMachine}}" class="policy-group state-machine-block">
+        <view class="group-title">订单状态机可视化配置</view>
+        <view class="desc">版本：{{orderStateMachineConfig.version || '-'}}</view>
+        <input
+          class="input"
+          value="{{orderStateMachineStatesInput}}"
+          placeholder="状态列表（逗号分隔），如 PENDING_PAYMENT,PAID,FULFILLING,COMPLETED,CANCELLED"
+          bindinput="onInputOrderStateMachineStates"
+          disabled="{{!canUpdateOrderStateMachine}}"
+        />
+        <textarea
+          class="textarea"
+          value="{{orderStateMachineTransitionsInput}}"
+          placeholder="每行一条流转：FROM,EVENT,TO&#10;例如：PENDING_PAYMENT,PAY,PAID"
+          bindinput="onInputOrderStateMachineTransitions"
+          disabled="{{!canUpdateOrderStateMachine}}"
+          auto-height
+        />
+        <button bindtap="onTapSaveOrderStateMachine" disabled="{{!canUpdateOrderStateMachine}}">
+          保存订单状态机
+        </button>
+        <button class="ghost-button" bindtap="onTapOpenOrderStateMachineAlerts">
+          查看状态机告警记录
+        </button>
+        <view wx:if="{{!canUpdateOrderStateMachine}}" class="muted">仅 admin 可修改状态机（ops/finance 可查看）</view>
+        <view wx:if="{{orderStateMachineError}}" class="jjjs-notice jjjs-notice--error sm-error">
+          {{orderStateMachineError}}
+        </view>
+        <view class="sub-title">流转预览</view>
+        <block wx:for="{{orderStateMachinePreviewRows}}" wx:key="state">
+          <view class="state-row">
+            <view class="state-name">{{item.state}}</view>
+            <view class="state-route">{{item.outgoingText}}</view>
+          </view>
+        </block>
+        <view wx:if="{{orderStateMachinePreviewRows.length === 0 && !orderStateMachineError}}" class="muted">
+          暂无可预览流转
+        </view>
+      </view>
+      <view wx:if="{{!canUpdatePermissionPolicy}}" class="muted">仅 admin 可修改权限灰度和细粒度策略</view>
+    </view>
+    <view wx:else class="muted">暂无配置中心数据</view>
+  </view>
+</view>
