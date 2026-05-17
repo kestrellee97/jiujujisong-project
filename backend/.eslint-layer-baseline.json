@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-05-14T09:54:53.551Z",
-  "note": "M0 一次性快照存量违规；M1-M8 期间应单调下降至 0。",
+  "generatedAt": "2026-05-17T07:56:34.954Z",
+  "note": "V2 重构主体（M0-M8）已完成，0 跨层违规。M0 baseline 14 条 → M1 Round 2 reset 0 → M2-M8 持续维持。",
   "total": 0,
   "violations": []
 }
