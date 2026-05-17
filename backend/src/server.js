@@ -67,18 +67,22 @@ import {
   upsertCoupon
 } from "./coupon.js";
 import {
-  assignAbExperiment,
-  claimNewUserGift,
-  getAbExperimentReport,
-  getChannelReport,
-  getNewUserGiftConfig,
-  listAbExperiments,
-  listFullReductionRules,
+    listFullReductionRules,
   resolveBestFullReductionRule,
-  updateNewUserGiftConfig,
-  upsertAbExperiment,
-  upsertFullReductionRule
-} from "./marketing.js";
+  upsertFullReductionRule,
+} from "./services/marketing/full-reduction.service.js";
+import {
+  assignAbExperiment,
+  getAbExperimentReport,
+  listAbExperiments,
+  upsertAbExperiment
+} from "./services/marketing/ab-experiment.service.js";
+import { getChannelReport } from "./services/marketing/channel-attribution.service.js";
+import {
+  claimNewUserGift,
+  getNewUserGiftConfig,
+  updateNewUserGiftConfig
+} from "./services/marketing/new-user-gift.service.js";
 import {
   adjustMemberPoints,
   getMemberBenefitsSnapshot,

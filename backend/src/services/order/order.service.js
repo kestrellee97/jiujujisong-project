@@ -23,7 +23,7 @@ import { MAX_DELIVERY_DISTANCE_KM, STOCK_DEDUCT_POLICY } from "../../config/cons
 import { estimateDeliveryFee, haversineKm } from "../../lbs.js";
 import { consumeCouponForOrder, quoteCouponDiscount, releaseCouponForOrder } from "../../coupon.js";
 import { getMemberBenefitsSnapshot, getMemberDispatchPriority } from "../../member.js";
-import { recordChannelEvent } from "../../marketing.js";
+import { recordChannelEvent } from "../marketing/channel-attribution.service.js";
 import { resolveSkuOrderLine } from "../../product-center.js";
 import { getRouteEstimate } from "../../route.js";
 import { logWarn } from "../../logger.js";

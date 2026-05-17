@@ -5,7 +5,7 @@ import { Router } from "express";
 import { analyzeWechatOpenApiSecurityStatus } from "../utils/wechat-open-api-security.js";
 import { getStateStoreMeta } from "../utils/storage-meta.js";
 import { getRiskPolicyConfig } from "../risk-control.js";
-import { getNewUserGiftConfig } from "../marketing.js";
+import { getNewUserGiftConfig } from "../services/marketing/new-user-gift.service.js";
 import { getWechatRefundMode } from "../services/payment/payment.service.js";
 import {
   RIDER_MAX_ACTIVE_ORDERS,

@@ -6,7 +6,7 @@
 //   - server.js L1288-1293 normalizeChannelCode
 //   - server.js L1295-1337 applyMarketingDiscountToSummary
 
-import { resolveBestFullReductionRule } from "../../marketing.js";
+import { resolveBestFullReductionRule } from "./full-reduction.service.js";
 
 export function normalizeChannelCode(channelCode = "") {
   const normalized = String(channelCode || "")
