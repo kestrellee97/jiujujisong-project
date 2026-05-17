@@ -390,6 +390,8 @@ pages/order-state-alerts/index
 - 验收：`find backend/src -maxdepth 2 -name '*.js' | wc -l` 在新结构预期范围内
 
 ### M9 — C 端剥离 + 后台小程序（1.5 天）
+> **状态**：✓ 已完成 2026-05-17，HEAD `dd76895`（admin-miniprogram/ 新建 29 文件含 5 ops 页 + utils + app/config；C 端 miniprogram/ pages 11→6，api.js 755→266 行 / 96→28 exports，permission.js 343→225 行 / 5→1 角色；删除 10 处 ops 页导航跳转 —— plan 漏点 5 处），详见 [`refactor/M9-execution-log.md`](refactor/M9-execution-log.md)
+>
 - 按 §四 落地 admin-miniprogram
 - 删 C 端 5 个页面 + 5 处导航
 - 跑 c-end-api-contract + 手动 C 端关键路径
