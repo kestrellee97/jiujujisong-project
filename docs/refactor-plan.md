@@ -362,6 +362,8 @@ pages/order-state-alerts/index
 - 验收：5 脚本全绿 + rider-location 脚本绿；接口路径与「接口设计文档(1).md」逐字段对账
 
 ### M5 — Aftersale / Refund / Finance 域重构（2 天）
+> **状态**：✓ 已完成 2026-05-17，HEAD `0c8f170`（server.js 2244 → 2031；aftersale.service 拆 review/refund/sla 三子；aftersale-sla.js + finance.js 全部物理删除；7 路由实迁到 routes/{finance,aftersale}），详见 [`refactor/M5-execution-log.md`](refactor/M5-execution-log.md)
+>
 范围：`aftersale-sla.js` + 售后/退款相关 12 条路由
 - 拆 aftersale.service / refund.service / refund reconciliation
 - 验收：5 脚本全绿 + aftersale-progress 脚本绿
