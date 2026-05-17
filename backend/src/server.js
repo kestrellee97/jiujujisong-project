@@ -9,9 +9,6 @@ import { resolveActor, requireRoles } from "./middlewares/auth.js";
 import { runWithIdempotency } from "./middlewares/idempotency-wrapper.js";
 import { registerRoutes } from "./routes/index.js";
 import {
-  getWechatRefundMode,
-} from "./services/payment/payment.service.js";
-import {
   sendAfterSaleSlaAlert,
   sendOpsHealthAlert,
   sendOrderStateMachineAlert,
@@ -130,28 +127,15 @@ import {
   setUserCartAddress,
   updateUserCartItem
 } from "./cart-service.js";
-import {
-  getFinanceDailyReport,
-  getFinanceMonthlyReport,
-  listFinanceLedger
-} from "./services/finance/finance.service.js";
 // trade.service.js 的 createTradeRecord / getTradeRecord / listTradeRecords / nextTradeNo /
 // splitCartItemsByWarehouse 已全部由 routes/trade.routes.js 直接 import（M3 Round D.2）
 // V2 重构 M5.2：aftersale 域拆 review/refund/sla 三子 service
 import { listAfterSaleTicketsForAnalytics } from "./services/aftersale/review.service.js";
 import {
-  appendRefundReconcileRun,
-  listRefundReconcileCandidates,
-  listRefundReconcileRuns,
-  markAfterSaleRefundProbe,
   runRefundReconcileSweep
 } from "./services/aftersale/refund.service.js";
 import {
-  appendAfterSaleSlaRun,
-  listAfterSaleSlaRuns,
-  markAfterSaleAlerted,
   runAfterSaleSlaSweep,
-  shouldAlertAfterSale
 } from "./services/aftersale/sla.service.js";
 // V2 重构 M3 Round C.4 / D.1 / D.3a：fulfillment 域抽出（+ D.1 commit 3 加 runDispatchTimeoutReassignSweep, + D.3a 加 issueMemberRewardForCompletedOrder）
 import {
@@ -1935,157 +1919,6 @@ app.get("/api/ops/order-state-machine/alerts", requireRoles(["ops", "finance", "
 
 // 3 条 trade 路由已迁至 routes/trade.routes.js（M3 Round D.2）
 
-app.post("/api/ops/refund/reconcile/run", requireRoles(["ops", "finance", "admin"]), async (req, res) => {
-  const limit = Number(req.body?.limit || 50);
-  const minAgeMs = Number(req.body?.minAgeMs || 30 * 1000);
-  const result = await runRefundReconcileSweep({
-    limit,
-    minAgeMs,
-    trigger: "manual"
-  });
-  const actor = req.actor || resolveActor(req);
-  appendAuditLog({
-    operator: actor.operator,
-    role: actor.role,
-    action: "REFUND_RECONCILE_RUN",
-    targetType: "refundReconcile",
-    targetId: result.runId,
-    result: "SUCCESS",
-    meta: { limit, minAgeMs, summary: result.summary, alert: result.alert }
-  });
-  logInfo("refund.reconcile_manual", {
-    traceId: String(req.traceId || ""),
-    runId: result.runId,
-    mode: result.mode,
-    trigger: "manual",
-    scanned: result.summary?.scanned || 0,
-    errors: result.summary?.errors || 0
-  });
-  return res.json({
-    ok: true,
-    mode: result.mode,
-    runId: result.runId,
-    runAt: result.runAt,
-    summary: result.summary,
-    alert: result.alert
-  });
-});
-
-app.get("/api/ops/refund/reconcile/report/daily", requireRoles(["ops", "finance", "admin"]), (req, res) => {
-  const dateText = String(req.query.date || "").trim();
-  const date = dateText ? new Date(`${dateText}T00:00:00`) : new Date();
-  if (Number.isNaN(date.getTime())) {
-    return res.status(400).json({
-      code: "INVALID_DATE",
-      message: "date 参数格式应为 YYYY-MM-DD"
-    });
-  }
-  const from = new Date(date);
-  from.setHours(0, 0, 0, 0);
-  const to = new Date(date);
-  to.setHours(23, 59, 59, 999);
-  const runs = listRefundReconcileRuns({
-    from: from.getTime(),
-    to: to.getTime(),
-    limit: 500
-  });
-
-  const report = {
-    date: `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(
-      from.getDate()
-    ).padStart(2, "0")}`,
-    runCount: runs.length,
-    scanned: 0,
-    completed: 0,
-    failed: 0,
-    processing: 0,
-    errors: 0
-  };
-  for (const run of runs) {
-    const summary = run.summary || {};
-    report.scanned += Number(summary.scanned || 0);
-    report.completed += Number(summary.completed || 0);
-    report.failed += Number(summary.failed || 0);
-    report.processing += Number(summary.processing || 0);
-    report.errors += Number(summary.errors || 0);
-  }
-  return res.json({
-    ok: true,
-    mode: getWechatRefundMode(),
-    report,
-    runs
-  });
-});
-
-app.post("/api/ops/aftersale/sla/run", requireRoles(["ops", "admin"]), async (req, res) => {
-  const limit = Number(req.body?.limit || 300);
-  const result = await runAfterSaleSlaSweep({
-    trigger: "manual",
-    limit
-  });
-  const actor = req.actor || resolveActor(req);
-  appendAuditLog({
-    operator: actor.operator,
-    role: actor.role,
-    action: "AFTERSALE_SLA_RUN",
-    targetType: "afterSaleSla",
-    targetId: result.runId,
-    result: "SUCCESS",
-    meta: { limit, summary: result.summary, alert: result.alert }
-  });
-  return res.json({
-    ok: true,
-    runId: result.runId,
-    runAt: result.runAt,
-    summary: result.summary,
-    alert: result.alert
-  });
-});
-
-app.get("/api/ops/aftersale/sla/report/daily", requireRoles(["ops", "admin"]), (req, res) => {
-  const dateText = String(req.query.date || "").trim();
-  const date = dateText ? new Date(`${dateText}T00:00:00`) : new Date();
-  if (Number.isNaN(date.getTime())) {
-    return res.status(400).json({
-      code: "INVALID_DATE",
-      message: "date 参数格式应为 YYYY-MM-DD"
-    });
-  }
-  const from = new Date(date);
-  from.setHours(0, 0, 0, 0);
-  const to = new Date(date);
-  to.setHours(23, 59, 59, 999);
-  const runs = listAfterSaleSlaRuns({
-    from: from.getTime(),
-    to: to.getTime(),
-    limit: 500
-  });
-  const report = {
-    date: `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(
-      from.getDate()
-    ).padStart(2, "0")}`,
-    runCount: runs.length,
-    scanned: 0,
-    overdueReview: 0,
-    overdueProcessing: 0,
-    alertsSent: 0,
-    alertsSkipped: 0
-  };
-  for (const run of runs) {
-    const summary = run.summary || {};
-    report.scanned += Number(summary.scanned || 0);
-    report.overdueReview += Number(summary.overdueReview || 0);
-    report.overdueProcessing += Number(summary.overdueProcessing || 0);
-    report.alertsSent += Number(summary.alertsSent || 0);
-    report.alertsSkipped += Number(summary.alertsSkipped || 0);
-  }
-  return res.json({
-    ok: true,
-    report,
-    runs
-  });
-});
-
 app.get("/api/ops/metrics/summary", requireRoles(["ops", "finance", "admin"]), (req, res) => {
   const windowMinutes = Number(req.query.windowMinutes || OPS_MONITOR_WINDOW_MINUTES);
   const summary = getOpsMetricsSummary({ windowMinutes });
@@ -2123,52 +1956,6 @@ app.get("/api/ops/audit/logs", requireRoles(["ops", "finance", "admin"]), (req, 
     ok: true,
     count: logs.length,
     logs
-  });
-});
-
-app.get("/api/finance/ledger", requireRoles(["ops", "finance", "admin"]), (req, res) => {
-  const from = Number(req.query.from || 0);
-  const to = Number(req.query.to || 0);
-  const type = String(req.query.type || "");
-  const channel = String(req.query.channel || "");
-  const orderId = String(req.query.orderId || "");
-  const afterSaleId = String(req.query.afterSaleId || "");
-  const refundId = String(req.query.refundId || "");
-  const limit = Number(req.query.limit || 100);
-  const items = listFinanceLedger({
-    from,
-    to,
-    type,
-    channel,
-    orderId,
-    afterSaleId,
-    refundId,
-    limit
-  });
-  return res.json({
-    ok: true,
-    count: items.length,
-    entries: items
-  });
-});
-
-app.get("/api/finance/report/daily", requireRoles(["ops", "finance", "admin"]), (req, res) => {
-  const date = String(req.query.date || "");
-  const { report, entries } = getFinanceDailyReport({ date });
-  return res.json({
-    ok: true,
-    report,
-    entries
-  });
-});
-
-app.get("/api/finance/report/monthly", requireRoles(["ops", "finance", "admin"]), (req, res) => {
-  const month = String(req.query.month || "");
-  const { report, entries } = getFinanceMonthlyReport({ month });
-  return res.json({
-    ok: true,
-    report,
-    entries
   });
 });
 

@@ -1,6 +1,6 @@
-// V2 重构 M3 Round D.3b：6 个 aftersale 路由实迁
-// 从 server.js 搬入；逐字复制 handler 体，零行为变化。
-// 实际 6 条路由（M3 doc §一 写 "5/6" 模糊，§五 详表明确 6 行）：
+// V2 重构 M3 Round D.3b + M5.3：10 个 aftersale-domain 路由
+// D.3b 实迁 6 条（客户端 + ops 审/进单）；M5.3 追加 4 条 ops（refund-reconcile + sla 各 2）。
+// 全部 handler 体从 server.js 逐字搬入，零行为变化。
 //   GET  /api/aftersale/list           列表查询
 //   GET  /api/aftersale/:afterSaleId   单据详情
 //   POST /api/aftersale/apply          走幂等：客户申请售后
@@ -15,7 +15,7 @@ import { Router } from "express";
 
 import { runWithIdempotency } from "../middlewares/idempotency-wrapper.js";
 import { resolveActor, requireRoles } from "../middlewares/auth.js";
-import { logWarn } from "../logger.js";
+import { logInfo, logWarn } from "../logger.js";
 import { appendAuditLog } from "../audit.js";
 import {
   createAfterSaleTicket,
@@ -24,11 +24,21 @@ import {
   progressAfterSaleTicket,
   reviewAfterSaleTicket
 } from "../services/aftersale/review.service.js";
-import { requestAfterSaleRefund } from "../services/aftersale/refund.service.js";
+import {
+  listRefundReconcileRuns,
+  requestAfterSaleRefund,
+  runRefundReconcileSweep
+} from "../services/aftersale/refund.service.js";
+
+import {
+  listAfterSaleSlaRuns,
+  runAfterSaleSlaSweep
+} from "../services/aftersale/sla.service.js";
 import { recordRefundFinanceLedger } from "../services/aftersale/refund-ledger.service.js";
 import { toAfterSaleResponse } from "../services/aftersale/presenter.js";
 import { getOrder } from "../services/order/order.service.js";
 import {
+  getWechatRefundMode,
   requestWechatRefund,
   submitWechatRefund
 } from "../services/payment/payment.service.js";
@@ -391,5 +401,157 @@ router.post("/api/aftersale/refund/request", requireRoles(["finance", "admin"]),
     }
   })
 );
+
+
+router.post("/api/ops/refund/reconcile/run", requireRoles(["ops", "finance", "admin"]), async (req, res) => {
+  const limit = Number(req.body?.limit || 50);
+  const minAgeMs = Number(req.body?.minAgeMs || 30 * 1000);
+  const result = await runRefundReconcileSweep({
+    limit,
+    minAgeMs,
+    trigger: "manual"
+  });
+  const actor = req.actor || resolveActor(req);
+  appendAuditLog({
+    operator: actor.operator,
+    role: actor.role,
+    action: "REFUND_RECONCILE_RUN",
+    targetType: "refundReconcile",
+    targetId: result.runId,
+    result: "SUCCESS",
+    meta: { limit, minAgeMs, summary: result.summary, alert: result.alert }
+  });
+  logInfo("refund.reconcile_manual", {
+    traceId: String(req.traceId || ""),
+    runId: result.runId,
+    mode: result.mode,
+    trigger: "manual",
+    scanned: result.summary?.scanned || 0,
+    errors: result.summary?.errors || 0
+  });
+  return res.json({
+    ok: true,
+    mode: result.mode,
+    runId: result.runId,
+    runAt: result.runAt,
+    summary: result.summary,
+    alert: result.alert
+  });
+});
+
+router.get("/api/ops/refund/reconcile/report/daily", requireRoles(["ops", "finance", "admin"]), (req, res) => {
+  const dateText = String(req.query.date || "").trim();
+  const date = dateText ? new Date(`${dateText}T00:00:00`) : new Date();
+  if (Number.isNaN(date.getTime())) {
+    return res.status(400).json({
+      code: "INVALID_DATE",
+      message: "date 参数格式应为 YYYY-MM-DD"
+    });
+  }
+  const from = new Date(date);
+  from.setHours(0, 0, 0, 0);
+  const to = new Date(date);
+  to.setHours(23, 59, 59, 999);
+  const runs = listRefundReconcileRuns({
+    from: from.getTime(),
+    to: to.getTime(),
+    limit: 500
+  });
+
+  const report = {
+    date: `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(
+      from.getDate()
+    ).padStart(2, "0")}`,
+    runCount: runs.length,
+    scanned: 0,
+    completed: 0,
+    failed: 0,
+    processing: 0,
+    errors: 0
+  };
+  for (const run of runs) {
+    const summary = run.summary || {};
+    report.scanned += Number(summary.scanned || 0);
+    report.completed += Number(summary.completed || 0);
+    report.failed += Number(summary.failed || 0);
+    report.processing += Number(summary.processing || 0);
+    report.errors += Number(summary.errors || 0);
+  }
+  return res.json({
+    ok: true,
+    mode: getWechatRefundMode(),
+    report,
+    runs
+  });
+});
+
+router.post("/api/ops/aftersale/sla/run", requireRoles(["ops", "admin"]), async (req, res) => {
+  const limit = Number(req.body?.limit || 300);
+  const result = await runAfterSaleSlaSweep({
+    trigger: "manual",
+    limit
+  });
+  const actor = req.actor || resolveActor(req);
+  appendAuditLog({
+    operator: actor.operator,
+    role: actor.role,
+    action: "AFTERSALE_SLA_RUN",
+    targetType: "afterSaleSla",
+    targetId: result.runId,
+    result: "SUCCESS",
+    meta: { limit, summary: result.summary, alert: result.alert }
+  });
+  return res.json({
+    ok: true,
+    runId: result.runId,
+    runAt: result.runAt,
+    summary: result.summary,
+    alert: result.alert
+  });
+});
+
+router.get("/api/ops/aftersale/sla/report/daily", requireRoles(["ops", "admin"]), (req, res) => {
+  const dateText = String(req.query.date || "").trim();
+  const date = dateText ? new Date(`${dateText}T00:00:00`) : new Date();
+  if (Number.isNaN(date.getTime())) {
+    return res.status(400).json({
+      code: "INVALID_DATE",
+      message: "date 参数格式应为 YYYY-MM-DD"
+    });
+  }
+  const from = new Date(date);
+  from.setHours(0, 0, 0, 0);
+  const to = new Date(date);
+  to.setHours(23, 59, 59, 999);
+  const runs = listAfterSaleSlaRuns({
+    from: from.getTime(),
+    to: to.getTime(),
+    limit: 500
+  });
+  const report = {
+    date: `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(
+      from.getDate()
+    ).padStart(2, "0")}`,
+    runCount: runs.length,
+    scanned: 0,
+    overdueReview: 0,
+    overdueProcessing: 0,
+    alertsSent: 0,
+    alertsSkipped: 0
+  };
+  for (const run of runs) {
+    const summary = run.summary || {};
+    report.scanned += Number(summary.scanned || 0);
+    report.overdueReview += Number(summary.overdueReview || 0);
+    report.overdueProcessing += Number(summary.overdueProcessing || 0);
+    report.alertsSent += Number(summary.alertsSent || 0);
+    report.alertsSkipped += Number(summary.alertsSkipped || 0);
+  }
+  return res.json({
+    ok: true,
+    report,
+    runs
+  });
+});
 
 export default router;
