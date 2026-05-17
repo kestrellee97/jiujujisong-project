@@ -319,12 +319,16 @@ pages/order-state-alerts/index
 > 总工期估算：**3-4 周**（按一天 6 小时有效编码）。每个里程碑独立可发布、可回滚。
 
 ### M0 — 准备（0.5 天）
+> **状态**：✓ 已完成 2026-05-14，HEAD `80d9ad9`，详见 [`refactor/M0-execution-log.md`](refactor/M0-execution-log.md)
+>
 - 拉重构分支 `refactor/v2-layered`
 - 补 5 个 Tier-1 测试脚本（先让它们对着**当前 server.js** 跑通——就是把当前行为快照下来）
 - 配 ESLint 跨层规则 + npm script `npm run lint:layers`
 - 验收：5 个新脚本全绿、规则跑通（此时旧代码会被规则全报红，先用 baseline 文件白名单）
 
 ### M1 — 基础设施层落地（1 天）
+> **状态**：✓ 已完成 2026-05-15，HEAD `8ef6999`（server.js 6524 → 6340，baseline 14 → 0），详见 [`refactor/M1-execution-log.md`](refactor/M1-execution-log.md)
+>
 范围：`bootstrap/` `middlewares/` `utils/` `config/` `realtime/` `jobs/`
 - 把 `data.js + migrations.js + bootstrap.js` → `bootstrap/{index,schema,seeds}.js`
 - 把 `monitoring.js` 拆 `utils/monitoring.js` + `middlewares/trace.js`
@@ -333,12 +337,16 @@ pages/order-state-alerts/index
 - 验收：`contract + smoke` 全绿；server.js 行数从 6524 → 约 5800
 
 ### M2 — 路由层骨架 + 简单领域（1.5 天）
+> **状态**：✓ 已完成 2026-05-15，HEAD `7217033`（server.js 6340 → 6001，17/21 路由迁出），详见 [`refactor/M2-execution-log.md`](refactor/M2-execution-log.md)
+>
 范围：把 19 个 routes 文件建出来，先迁移 5 个简单领域：`health / meta / shop / catalog / address`
 - 服务层暂时仍用旧文件，只是被路由文件 require 进来
 - 移除 server.js 里这 5 个领域对应的 app.get/post 调用
 - 验收：5 脚本全绿；server.js 减到约 4500
 
 ### M3 — Order / Trade / Payment 域重构（4 天，最重）
+> **状态**：✓ 已完成 2026-05-17，HEAD `cd4b44b`（server.js 6001 → **2585**，25 条路由全部迁出，order.js/payment.js/trade-center.js 全部删除），详见 [`refactor/M3-execution-log.md`](refactor/M3-execution-log.md)
+>
 范围：`order.js + payment.js + trade-center.js` + 11+3+6 = 20 条路由
 - 按 §3.2 拆 order 为 4 个 service，新增 `wechat-pay-gateway.js`
 - 新增 `order-creation-orchestrator.js`（saga 补偿）
