@@ -20,7 +20,7 @@ import { logWarn } from "../utils/logger.js";
 import { appendAuditLog } from "../services/audit/audit.service.js";
 import { resolveActor, requireRoles } from "../middlewares/auth.js";
 import { DISPATCH_WAITING_TIMEOUT_MINUTES } from "../config/constants.js";
-import { warehouses } from "../data.js";
+import { warehouses } from "../services/warehouse/data.service.js";
 import { buildDispatchDecision } from "../services/warehouse/warehouse.service.js";
 import {
   ensureRiderCapacityAvailable,

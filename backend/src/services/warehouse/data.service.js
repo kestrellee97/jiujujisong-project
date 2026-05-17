@@ -1,7 +1,7 @@
 // V2 重构 M1 Round 2：
 //   - schema 与 seed 已抽至 bootstrap/{schema,seeds}.js；本文件不再做 DDL/seed 初始化
 //   - state-store 已移至 repositories/state-store.js
-import { getStateDb } from "./repositories/state-store.js";
+import { getStateDb } from "../../repositories/state-store.js";
 
 const db = getStateDb();
 

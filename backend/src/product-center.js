@@ -1,4 +1,4 @@
-import { catalogByWarehouse, updateCatalogStock } from "./data.js";
+import { catalogByWarehouse, updateCatalogStock } from "./services/warehouse/data.service.js";
 import { createProductCenterRepository } from "./repositories/product-center-repository.js";
 
 const {

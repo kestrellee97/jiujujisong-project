@@ -3,7 +3,7 @@
 // attachAvailableStock 11 行 helper 临时驻留本文件（M3+ catalog service 抽离时迁出）
 
 import { Router } from "express";
-import { catalogByWarehouse } from "../data.js";
+import { catalogByWarehouse } from "../services/warehouse/data.service.js";
 import {
   getWarehouseCatalogItems,
   listInventoryBatches,

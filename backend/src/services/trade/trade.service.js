@@ -3,7 +3,7 @@
 // D.2：trade-create-from-cart 多仓拆单逻辑（来源 server.js L1047-1049 nextTradeNo + L1195-1252 splitCartItemsByWarehouse）
 
 import { createTradeRepository } from "../../repositories/trade-repository.js";
-import { warehouses } from "../../data.js";
+import { warehouses } from "../warehouse/data.service.js";
 import { getRouteEstimate } from "../../utils/route.js";
 import { MAX_DELIVERY_DISTANCE_KM } from "../../config/constants.js";
 import { normalizeItems } from "../order/order.service.js";

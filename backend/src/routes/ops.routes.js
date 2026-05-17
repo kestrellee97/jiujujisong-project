@@ -17,7 +17,7 @@
 //  D.4 的 handleWechatPaymentCallback 同逻辑。）
 
 import { Router } from "express";
-import { warehouses } from "../data.js";
+import { warehouses } from "../services/warehouse/data.service.js";
 
 import {
   AFTERSALE_PROCESS_SLA_HOURS,

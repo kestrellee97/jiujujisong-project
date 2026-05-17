@@ -1,5 +1,5 @@
 import { getStateDb } from "./repositories/state-store.js";
-import { warehouses } from "./data.js";
+import { warehouses } from "./services/warehouse/data.service.js";
 import { getWarehouseCatalogItems } from "./product-center.js";
 import { getAvailableStock } from "./services/order/reservation.service.js";
 

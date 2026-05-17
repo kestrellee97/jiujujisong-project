@@ -18,7 +18,7 @@
 //   - validateOrderExists：与 order.js 中的同名 helper 重复，给 markOrderStockRestored/MemberRewardIssued 用
 //     （order.js 仍保留一份给 markOrderPaid/cancelOrder 等残留状态机函数）—— Round C 全部落地后视情况合并
 
-import { catalogByWarehouse, warehouses } from "../../data.js";
+import { catalogByWarehouse, warehouses } from "../warehouse/data.service.js";
 import { MAX_DELIVERY_DISTANCE_KM, STOCK_DEDUCT_POLICY } from "../../config/constants.js";
 import { estimateDeliveryFee, haversineKm } from "../../utils/lbs.js";
 import { consumeCouponForOrder, quoteCouponDiscount, releaseCouponForOrder } from "../coupon/coupon.service.js";

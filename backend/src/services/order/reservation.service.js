@@ -7,7 +7,7 @@
 // 行为：逐字搬迁，业务规则零变化。
 
 import { randomUUID } from "node:crypto";
-import { catalogByWarehouse } from "../../data.js";
+import { catalogByWarehouse } from "../warehouse/data.service.js";
 import {
   reservations,
   orders,

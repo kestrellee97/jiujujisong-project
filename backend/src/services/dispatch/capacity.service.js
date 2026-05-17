@@ -12,7 +12,7 @@
 //   - server.js L293-297 riders fixture（D.1）
 //   - server.js L742-811 5 个 rider 池 helper（D.1）
 
-import { warehouses } from "../../data.js";
+import { warehouses } from "../warehouse/data.service.js";
 import { isWithinServiceArea } from "../../utils/geo.js";
 import { getRouteEstimate } from "../../utils/route.js";
 import {
