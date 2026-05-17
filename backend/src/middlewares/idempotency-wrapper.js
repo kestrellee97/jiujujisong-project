@@ -8,7 +8,7 @@ import {
   claimIdempotency,
   completeIdempotency,
   releaseIdempotency
-} from "../idempotency.js";
+} from "../services/order/idempotency.service.js";
 import { logError } from "../utils/logger.js";
 
 export async function runWithIdempotency(req, res, { scope, handler }) {

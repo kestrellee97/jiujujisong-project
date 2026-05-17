@@ -1,4 +1,4 @@
-import { createIdempotencyRepository } from "./repositories/idempotency-repository.js";
+import { createIdempotencyRepository } from "../../repositories/idempotency-repository.js";
 
 const DEFAULT_TTL_SECONDS = Math.max(60, Number(process.env.IDEMPOTENCY_TTL_SECONDS || 24 * 3600));
 
