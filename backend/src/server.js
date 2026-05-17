@@ -182,6 +182,7 @@ import { startDispatchReassignSweeper } from "./jobs/dispatch-reassign.sweeper.j
 import { startRefundReconcileSweeper } from "./jobs/refund-reconcile.sweeper.js";
 import { startAfterSaleSlaSweeper } from "./jobs/aftersale-sla.sweeper.js";
 import { startOpsMonitorSweeper } from "./jobs/ops-monitor.sweeper.js";
+import { runOpsMonitorSweep } from "./services/ops/monitor.service.js";
 
 // The service composes many modules that each register a shutdown hook.
 // Raising the listener cap avoids noisy warnings during regression spins.
@@ -667,43 +668,6 @@ function buildOpsDashboardOverview({
 
 // runRefundReconcileSweep + runAfterSaleSlaSweep 已迁至 services/aftersale/aftersale.service.js（M3 Round D.1 commit 4）
 
-async function runOpsMonitorSweep({ trigger = "scheduler" } = {}) {
-  const summary = getOpsMetricsSummary({ windowMinutes: OPS_MONITOR_WINDOW_MINUTES });
-  const shouldAlert = shouldSendOpsHealthAlert({
-    summary,
-    errorRateThreshold: OPS_MONITOR_ERROR_RATE_THRESHOLD,
-    forbiddenThreshold: OPS_MONITOR_FORBIDDEN_THRESHOLD,
-    serverErrorThreshold: OPS_MONITOR_5XX_THRESHOLD
-  });
-  let alert = { ok: false, skipped: true, reason: "below_threshold" };
-  if (
-    shouldAlert &&
-    canTriggerOpsAlert({
-      cooldownMs: OPS_MONITOR_ALERT_COOLDOWN_MINUTES * 60 * 1000
-    })
-  ) {
-    alert = await sendOpsHealthAlert({
-      summary,
-      windowMinutes: OPS_MONITOR_WINDOW_MINUTES
-    });
-    if (alert.ok) {
-      markOpsAlertTriggered();
-    }
-  }
-  logInfo("ops.monitor_sweep", {
-    trigger,
-    windowMinutes: OPS_MONITOR_WINDOW_MINUTES,
-    total: summary.total,
-    forbidden403: summary.forbidden403,
-    server5xx: summary.server5xx,
-    alert: alert?.ok === true ? "sent" : "skipped"
-  });
-  return {
-    trigger,
-    summary,
-    alert
-  };
-}
 
 // 5 个 sweeper 启动函数已抽至 jobs/*.sweeper.js（M1 Round 3）
 // runFn 业务函数（runOrderTimeoutSweep 等）仍在本文件，M3-M5 重构对应领域时再迁出
