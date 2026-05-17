@@ -1,6 +1,6 @@
-// V2 重构 M2 Round C：实迁 address 域路由（5 条 / 共 6 条）
-// 来源：原 server.js 4073-4124
-// 注：/api/address/check 仍留 server.js（依赖 buildDispatchDecision，M4 dispatch 域抽离时一并迁移）
+// V2 重构 M2 Round C + M4.4：实迁 address 域路由（6 条 / 共 6 条）
+// M2 Round C 实迁了 5 条；M4.4 补上 /api/address/check（M2 时依赖 buildDispatchDecision
+// 暂留 server.js，M4.1 抽 services/warehouse/warehouse.service.js 后解除阻塞）
 
 import { Router } from "express";
 import { reverseGeocode } from "../geocoder.js";
@@ -12,6 +12,7 @@ import {
   upsertUserAddress
 } from "../c-end-shop.js";
 import { resolveActor } from "../middlewares/auth.js";
+import { buildDispatchDecision } from "../services/warehouse/warehouse.service.js";
 
 const router = Router();
 
@@ -66,6 +67,17 @@ router.post("/api/address/default", (req, res) => {
 router.post("/api/address/delete", (req, res) => {
   const actor = resolveActor(req);
   return res.json(deleteUserAddress(actor.operator, req.body?.addressId || req.body?.id));
+});
+
+
+router.post("/api/address/check", async (req, res) => {
+  const position = parseLatLng(req.body);
+  if (!position) {
+    return res.status(400).json({ code: "INVALID_LBS", message: "lat/lng 参数无效" });
+  }
+
+  const decision = await buildDispatchDecision(position.lat, position.lng);
+  return res.json(decision);
 });
 
 export default router;

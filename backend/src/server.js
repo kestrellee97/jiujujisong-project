@@ -4,13 +4,10 @@ import express from "express";
 import { catalogByWarehouse, warehouses } from "./data.js";
 import { reverseGeocode } from "./geocoder.js";
 import { isWithinServiceArea } from "./geo.js";
-import { parseLatLng } from "./lbs.js";
 import { analyzeWechatOpenApiSecurityStatus } from "./utils/wechat-open-api-security.js";
 import { resolveActor, requireRoles } from "./middlewares/auth.js";
 import { runWithIdempotency } from "./middlewares/idempotency-wrapper.js";
 import { registerRoutes } from "./routes/index.js";
-// V2 重构 M3 Round A：presenter helper 抽出
-import { broadcastOrderUpdate, toOrderResponse } from "./services/order/presenter.js";
 import {
   getWechatRefundMode,
 } from "./services/payment/payment.service.js";
@@ -121,7 +118,6 @@ import {
   upsertSpu
 } from "./product-center.js";
 import {
-  buildShopHome,
   deleteUserAddress,
   enrichCartForShop,
   getShopProduct,
@@ -159,12 +155,7 @@ import {
 } from "./services/aftersale/aftersale.service.js";
 // V2 重构 M3 Round C.4 / D.1 / D.3a：fulfillment 域抽出（+ D.1 commit 3 加 runDispatchTimeoutReassignSweep, + D.3a 加 issueMemberRewardForCompletedOrder）
 import {
-  acceptDispatch,
-  issueMemberRewardForCompletedOrder,
-  reassignDispatch,
   runDispatchTimeoutReassignSweep,
-  updateDeliveryStage,
-  updateRiderLocation
 } from "./services/order/fulfillment.service.js";
 // V2 重构 M3 Round C.3 / D.1：state-machine 域抽出（+ D.1 commit 2 加 runOrderTimeoutSweep）
 import {
@@ -196,9 +187,7 @@ import {
   countActiveOrdersByWarehouse,
   countOrdersByCustomer,
   findOrderByReservationToken,
-  getOrder,
   listDispatchTimeoutOrders,
-  listOrders,
   listOrdersForAnalytics,
   markOrderMemberRewardIssued,
   markOrderStockRestored,
@@ -206,14 +195,8 @@ import {
 } from "./services/order/order.service.js";
 // V2 重构 M3 Round C.2 / D.1：dispatch/risk/marketing 域临时占位（M4/M5 在本 service 内深化）
 import {
-  ensureRiderCapacityAvailable,
-  getWarehouseCapacityStatus,
-  listRiderWorkloads,
   pickRiderForTimeoutDispatch,
-  riders,
 } from "./services/dispatch/capacity.service.js";
-// V2 重构 M4.1：warehouse 域抽出
-import { buildDispatchDecision } from "./services/warehouse/warehouse.service.js";
 import {
   evaluateRiskForOrderRequest,
   hitBlockedAddressKeyword
@@ -1648,77 +1631,6 @@ app.get("/api/ops/risk/evaluations", requireRoles(["ops", "admin"]), (req, res) 
   });
 });
 
-app.get("/api/dispatch/capacity/status", (req, res) => {
-  const warehouseId = String(req.query.warehouseId || "").trim();
-  if (!warehouseId) {
-    return res.status(400).json({
-      code: "MISSING_WAREHOUSE_ID",
-      message: "缺少 warehouseId"
-    });
-  }
-  const warehouse = warehouses.find((item) => item.id === warehouseId);
-  if (!warehouse) {
-    return res.status(404).json({
-      code: "WAREHOUSE_NOT_FOUND",
-      message: "仓库不存在"
-    });
-  }
-  const capacity = getWarehouseCapacityStatus(warehouseId);
-  return res.json({
-    ok: true,
-    warehouseId,
-    capacity
-  });
-});
-
-app.post("/api/dispatch/match", async (req, res) => {
-  const position = parseLatLng(req.body);
-  if (!position) {
-    return res.status(400).json({ code: "INVALID_LBS", message: "lat/lng 参数无效" });
-  }
-
-  const decision = await buildDispatchDecision(position.lat, position.lng);
-  return res.json(decision);
-});
-
-app.get("/api/shop/home", async (req, res) => {
-  const position = parseLatLng(req.query);
-  if (!position) {
-    return res.status(400).json({ code: "INVALID_LBS", message: "lat/lng 参数无效" });
-  }
-  const decision = await buildDispatchDecision(position.lat, position.lng);
-  if (!decision?.serviceable || !decision?.warehouse?.id) {
-    return res.json({
-      ...buildShopHome({ serviceable: false }),
-      ...decision
-    });
-  }
-  return res.json({
-    ...buildShopHome({
-      serviceable: true,
-      warehouseId: decision.warehouse.id,
-      warehouse: decision.warehouse
-    }),
-    warehouseSwitched: false
-  });
-});
-
-// /api/shop/categories、/api/shop/products、/api/shop/product/:skuId 已迁至 routes/shop.routes.js（M2 Round B）
-// /api/shop/home 仍在 server.js（依赖 buildDispatchDecision，M4 dispatch 域抽离时一并迁移）
-
-app.post("/api/address/check", async (req, res) => {
-  const position = parseLatLng(req.body);
-  if (!position) {
-    return res.status(400).json({ code: "INVALID_LBS", message: "lat/lng 参数无效" });
-  }
-
-  const decision = await buildDispatchDecision(position.lat, position.lng);
-  return res.json(decision);
-});
-
-// /api/address/reverse、/list、/upsert、/default、/delete 已迁至 routes/address.routes.js（M2 Round C）
-// /api/address/check 仍在 server.js（依赖 buildDispatchDecision，M4 dispatch 域抽离时一并迁移）
-
 // catalog 7 条 + inventory 2 条已迁至 routes/catalog.routes.js（M2 Round C）
 // attachAvailableStock helper 一并迁出（M3+ catalog service 抽离时再单独整理）
 
@@ -2257,214 +2169,6 @@ app.get("/api/finance/report/monthly", requireRoles(["ops", "finance", "admin"])
     ok: true,
     report,
     entries
-  });
-});
-
-app.get("/api/riders", (_req, res) => {
-  const workloads = listRiderWorkloads({ includeInactive: true });
-  const workloadMap = new Map(workloads.map((item) => [item.riderId, item]));
-  return res.json({
-    ok: true,
-    riders: riders.map((rider) => ({
-      ...rider,
-      workload: workloadMap.get(rider.riderId) || null
-    }))
-  });
-});
-
-app.get("/api/dispatch/riders/workload", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
-  const includeInactive = String(req.query.includeInactive || "") === "1";
-  const items = listRiderWorkloads({ includeInactive });
-  return res.json({
-    ok: true,
-    count: items.length,
-    riders: items
-  });
-});
-
-app.get("/api/dispatch/board", (_req, res) => {
-  const boardOrders = listOrders({ limit: 200 })
-    .filter((order) => order.status === "PAID" || order.status === "FULFILLING")
-    .sort((a, b) => {
-      const priorityDiff = Number(b.dispatchPriority || 0) - Number(a.dispatchPriority || 0);
-      if (priorityDiff !== 0) {
-        return priorityDiff;
-      }
-      return Number(b.createdAt || 0) - Number(a.createdAt || 0);
-    })
-    .map(toOrderResponse);
-  return res.json({
-    ok: true,
-    orders: boardOrders,
-    count: boardOrders.length
-  });
-});
-
-app.post("/api/dispatch/accept", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
-  const orderId = String(req.body?.orderId || "");
-  const riderId = String(req.body?.riderId || "");
-  const riderName = String(req.body?.riderName || "");
-  if (!orderId || !riderId || !riderName) {
-    return res.status(400).json({ code: "INVALID_DISPATCH_REQUEST", message: "缺少 orderId 或骑手信息" });
-  }
-  if (!getOrder(orderId)) {
-    return res.status(404).json({ code: "ORDER_NOT_FOUND", message: "订单不存在" });
-  }
-
-  const capacityCheck = ensureRiderCapacityAvailable({ riderId, orderId });
-  if (!capacityCheck.ok) {
-    return res.status(409).json({
-      code: capacityCheck.code,
-      message: capacityCheck.message,
-      workload: capacityCheck.workload || null
-    });
-  }
-
-  const result = acceptDispatch(orderId, { riderId, riderName });
-  if (!result.ok) {
-    return res.status(result.code === "ORDER_NOT_FOUND" ? 404 : 400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  broadcastOrderUpdate(result.order, "dispatch_accepted");
-  return res.json({ ok: true, order: toOrderResponse(result.order) });
-});
-
-app.post("/api/dispatch/reassign", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
-  const orderId = String(req.body?.orderId || "");
-  const riderId = String(req.body?.riderId || "");
-  const riderName = String(req.body?.riderName || "");
-  const reason = String(req.body?.reason || "MANUAL_REASSIGN");
-  if (!orderId || !riderId || !riderName) {
-    return res.status(400).json({ code: "INVALID_DISPATCH_REQUEST", message: "缺少 orderId 或骑手信息" });
-  }
-  if (!getOrder(orderId)) {
-    return res.status(404).json({ code: "ORDER_NOT_FOUND", message: "订单不存在" });
-  }
-
-  const capacityCheck = ensureRiderCapacityAvailable({ riderId, orderId });
-  if (!capacityCheck.ok) {
-    return res.status(409).json({
-      code: capacityCheck.code,
-      message: capacityCheck.message,
-      workload: capacityCheck.workload || null
-    });
-  }
-
-  const result = reassignDispatch(orderId, { riderId, riderName }, reason);
-  if (!result.ok) {
-    return res.status(result.code === "ORDER_NOT_FOUND" ? 404 : 400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  broadcastOrderUpdate(result.order, "dispatch_reassigned");
-  return res.json({ ok: true, order: toOrderResponse(result.order) });
-});
-
-app.post("/api/dispatch/timeout/reassign/run", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
-  const actor = req.actor || resolveActor(req);
-  const timeoutMinutes =
-    req.body?.timeoutMinutes === undefined
-      ? DISPATCH_WAITING_TIMEOUT_MINUTES
-      : Number(req.body?.timeoutMinutes);
-  const limit = Number(req.body?.limit || 100);
-  const dryRun = req.body?.dryRun === true || String(req.body?.dryRun || "") === "1";
-  const result = runDispatchTimeoutReassignSweep({
-    timeoutMinutes: Number.isFinite(timeoutMinutes)
-      ? Math.max(0, timeoutMinutes)
-      : DISPATCH_WAITING_TIMEOUT_MINUTES,
-    limit: Math.max(1, Math.min(500, limit)),
-    trigger: "manual",
-    dryRun
-  });
-  appendAuditLog({
-    operator: actor.operator,
-    role: actor.role,
-    action: "DISPATCH_TIMEOUT_REASSIGN_RUN",
-    targetType: "dispatch",
-    targetId: "timeout_reassign",
-    result: "SUCCESS",
-    meta: {
-      timeoutMinutes: result.timeoutMinutes,
-      dryRun: result.dryRun,
-      scanned: result.summary.scanned,
-      reassigned: result.summary.reassigned,
-      capacityBlocked: result.summary.capacityBlocked,
-      failed: result.summary.failed
-    }
-  });
-  return res.json({
-    ok: true,
-    ...result
-  });
-});
-
-app.post("/api/dispatch/stage", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
-  const actor = req.actor || resolveActor(req);
-  const orderId = String(req.body?.orderId || "");
-  const deliveryStage = String(req.body?.deliveryStage || "");
-  if (!orderId || !deliveryStage) {
-    return res.status(400).json({ code: "INVALID_DISPATCH_STAGE", message: "缺少 orderId 或 deliveryStage" });
-  }
-  const result = updateDeliveryStage(orderId, deliveryStage);
-  if (!result.ok) {
-    return res.status(result.code === "ORDER_NOT_FOUND" ? 404 : 400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  if (String(deliveryStage || "").trim().toUpperCase() === "DELIVERED") {
-    const reward = issueMemberRewardForCompletedOrder(result.order, actor.operator);
-    if (reward.rewarded) {
-      result.order = reward.order;
-    } else if (!reward.idempotent && reward.reason !== "NO_CUSTOMER" && reward.reason !== "ZERO_POINTS") {
-      logWarn("member.reward_issue_failed", {
-        traceId: String(req.traceId || ""),
-        orderId,
-        reason: reward.reason
-      });
-    }
-  }
-  broadcastOrderUpdate(result.order, "delivery_stage_updated");
-  return res.json({ ok: true, order: toOrderResponse(result.order) });
-});
-
-app.post("/api/dispatch/rider/location", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
-  const orderId = String(req.body?.orderId || "");
-  if (!orderId) {
-    return res.status(400).json({ code: "INVALID_RIDER_LOCATION", message: "缺少 orderId" });
-  }
-  const result = updateRiderLocation(orderId, {
-    lat: req.body?.lat,
-    lng: req.body?.lng,
-    speedKmh: req.body?.speedKmh
-  });
-  if (!result.ok) {
-    return res.status(result.code === "ORDER_NOT_FOUND" ? 404 : 400).json({
-      code: result.code,
-      message: result.message
-    });
-  }
-  broadcastOrderUpdate(result.order, "rider_location_updated");
-  return res.json({ ok: true, order: toOrderResponse(result.order) });
-});
-
-app.get("/api/dispatch/track/:orderId", (req, res) => {
-  const orderId = String(req.params.orderId || "");
-  const order = getOrder(orderId);
-  if (!order) {
-    return res.status(404).json({ code: "ORDER_NOT_FOUND", message: "订单不存在" });
-  }
-  return res.json({
-    ok: true,
-    orderId: order.orderId,
-    deliveryStage: order.deliveryStage,
-    riderId: order.riderId,
-    riderName: order.riderName,
-    riderLastLocation: order.riderLastLocation,
-    riderTrack: Array.isArray(order.riderTrack) ? order.riderTrack : []
   });
 });
 

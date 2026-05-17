@@ -1,13 +1,17 @@
-// V2 重构 M2 Round B：实迁 shop 域路由（3 条 / 共 4 条）
-// 来源：原 server.js 4104-4148
-// 注：/api/shop/home 仍留 server.js（依赖 buildDispatchDecision，dispatch 域 M4 抽离时一并迁移）
+// V2 重构 M2 Round B + M4.4：实迁 shop 域路由（4 条 / 共 4 条）
+// M2 Round B 实迁了 3 条（categories / products / product/:skuId）；
+// M4.4 补上 /api/shop/home（M2 时依赖 buildDispatchDecision 暂留 server.js，
+// M4.1 抽 services/warehouse/warehouse.service.js 后解除阻塞）
 
 import { Router } from "express";
+import { parseLatLng } from "../lbs.js";
 import {
+  buildShopHome,
   getShopProduct,
   listShopCategories,
   listShopProducts
 } from "../c-end-shop.js";
+import { buildDispatchDecision } from "../services/warehouse/warehouse.service.js";
 
 const router = Router();
 
@@ -54,6 +58,29 @@ router.get("/api/shop/product/:skuId", (req, res) => {
     ok: true,
     warehouseId,
     goods
+  });
+});
+
+
+router.get("/api/shop/home", async (req, res) => {
+  const position = parseLatLng(req.query);
+  if (!position) {
+    return res.status(400).json({ code: "INVALID_LBS", message: "lat/lng 参数无效" });
+  }
+  const decision = await buildDispatchDecision(position.lat, position.lng);
+  if (!decision?.serviceable || !decision?.warehouse?.id) {
+    return res.json({
+      ...buildShopHome({ serviceable: false }),
+      ...decision
+    });
+  }
+  return res.json({
+    ...buildShopHome({
+      serviceable: true,
+      warehouseId: decision.warehouse.id,
+      warehouse: decision.warehouse
+    }),
+    warehouseSwitched: false
   });
 });
 
