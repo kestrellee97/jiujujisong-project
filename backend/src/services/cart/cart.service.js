@@ -1,4 +1,8 @@
-import { createCartRepository } from "./repositories/cart-repository.js";
+// V2 重构 M7.1：cart 域抽出
+// 来源：backend/src/cart-service.js 整体搬迁（246 行，7 export，业务行为零变化）
+// 注：cart 域 M3-M6 一直未迁，M7 一并清完。
+
+import { createCartRepository } from "../../repositories/cart-repository.js";
 
 const { cartsByUserId, persist: persistCartStores } = createCartRepository();
 persistCartStores();

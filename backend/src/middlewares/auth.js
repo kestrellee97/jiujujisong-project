@@ -4,7 +4,7 @@
 //   app.use(createTraceMiddleware({ resolveActor }));
 //   router.post("/api/ops/...", requireRoles(["admin"]), handler);
 
-import { appendAuditLog } from "../audit.js";
+import { appendAuditLog } from "../services/audit/audit.service.js";
 
 export function resolveActor(req) {
   const role = String(req.headers["x-role"] || "customer")

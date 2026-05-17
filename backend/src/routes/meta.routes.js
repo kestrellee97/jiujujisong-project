@@ -3,7 +3,7 @@
 
 import { Router } from "express";
 import { resolveActor } from "../middlewares/auth.js";
-import { resolvePermissionSnapshot } from "../permission-policy.js";
+import { resolvePermissionSnapshot } from "../services/permission/permission-policy.service.js";
 
 const router = Router();
 

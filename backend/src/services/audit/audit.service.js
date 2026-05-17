@@ -1,4 +1,7 @@
-import { createAuditRepository } from "./repositories/audit-repository.js";
+// V2 重构 M7.1：audit 域抽出
+// 来源：backend/src/audit.js 整体搬迁（90 行，2 export，业务行为零变化）
+
+import { createAuditRepository } from "../../repositories/audit-repository.js";
 
 const { auditLogs, persist: persistAuditLogs } = createAuditRepository();
 let persistTimer = null;

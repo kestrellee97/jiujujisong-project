@@ -4,7 +4,7 @@
 import { Router } from "express";
 import { analyzeWechatOpenApiSecurityStatus } from "../utils/wechat-open-api-security.js";
 import { getStateStoreMeta } from "../utils/storage-meta.js";
-import { getRiskPolicyConfig } from "../risk-control.js";
+import { getRiskPolicyConfig } from "../services/risk/risk-control.service.js";
 import { getNewUserGiftConfig } from "../services/marketing/new-user-gift.service.js";
 import { getWechatRefundMode } from "../services/payment/payment.service.js";
 import {

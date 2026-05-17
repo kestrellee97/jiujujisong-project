@@ -7,7 +7,7 @@
 //   - server.js L1339-1381 evaluateRiskForOrderRequest
 
 import { ADDRESS_BLOCKED_KEYWORDS } from "../../config/constants.js";
-import { evaluateOrderRisk } from "../../risk-control.js";
+import { evaluateOrderRisk } from "./risk-control.service.js";
 
 export function hitBlockedAddressKeyword(addressText = "") {
   const text = String(addressText || "").trim();

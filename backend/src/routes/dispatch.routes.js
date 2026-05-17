@@ -17,7 +17,7 @@ import { Router } from "express";
 
 import { parseLatLng } from "../lbs.js";
 import { logWarn } from "../logger.js";
-import { appendAuditLog } from "../audit.js";
+import { appendAuditLog } from "../services/audit/audit.service.js";
 import { resolveActor, requireRoles } from "../middlewares/auth.js";
 import { DISPATCH_WAITING_TIMEOUT_MINUTES } from "../config/constants.js";
 import { warehouses } from "../data.js";

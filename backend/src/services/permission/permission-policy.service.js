@@ -1,5 +1,10 @@
+// V2 重构 M7.1：permission 域抽出
+// 来源：backend/src/permission-policy.js 整体搬迁（441 行，3 export，业务行为零变化）
+// Doc 偏离：plan §3.2 设想"拆功能/菜单/数据范围 3 个 service"，但仅 3 个 export
+// 三拆每文件 1 export 过度抽象 —— 直搬单文件保留 internal 内聚。
+
 import { createHash } from "node:crypto";
-import { createPermissionPolicyRepository } from "./repositories/permission-policy-repository.js";
+import { createPermissionPolicyRepository } from "../../repositories/permission-policy-repository.js";
 
 const POLICY_STATE_KEY = "permissionPolicyConfig";
 const POLICY_ENTRY_KEY = "config";

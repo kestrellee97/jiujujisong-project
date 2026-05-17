@@ -29,7 +29,7 @@
 import { Router } from "express";
 
 import { logInfo, logWarn } from "../logger.js";
-import { appendAuditLog } from "../audit.js";
+import { appendAuditLog } from "../services/audit/audit.service.js";
 import {
   registerPaymentCallback,
   registerWechatRefundCallback,

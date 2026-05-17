@@ -8,7 +8,7 @@
 import { Router } from "express";
 
 import { resolveActor, requireRoles } from "../middlewares/auth.js";
-import { appendAuditLog } from "../audit.js";
+import { appendAuditLog } from "../services/audit/audit.service.js";
 import { claimCouponForUser, listUserCoupons } from "../services/coupon/coupon.service.js";
 import { grantExclusiveCouponsForUser } from "../services/coupon/exclusive-grant.service.js";
 import {

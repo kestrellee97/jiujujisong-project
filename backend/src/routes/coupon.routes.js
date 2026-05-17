@@ -5,7 +5,7 @@
 import { Router } from "express";
 
 import { resolveActor, requireRoles } from "../middlewares/auth.js";
-import { appendAuditLog } from "../audit.js";
+import { appendAuditLog } from "../services/audit/audit.service.js";
 import { listCoupons, upsertCoupon } from "../services/coupon/coupon.service.js";
 
 const router = Router();

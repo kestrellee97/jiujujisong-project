@@ -10,7 +10,7 @@ import {
   clearUserCart,
   getUserCart,
   listCheckedCartItems
-} from "../cart-service.js";
+} from "../services/cart/cart.service.js";
 import {
   createTradeRecord,
   getTradeRecord,

@@ -15,7 +15,7 @@ import {
   sendRefundReconcileAlert,
   shouldSendRefundReconcileAlert
 } from "./alerts.js";
-import { appendAuditLog, listAuditLogs } from "./audit.js";
+import { appendAuditLog, listAuditLogs } from "./services/audit/audit.service.js";
 import { createTraceId, logError, logInfo, logWarn } from "./logger.js";
 import {
   buildIdempotencyFingerprint,
@@ -27,7 +27,7 @@ import {
   getPermissionPolicyAdminView,
   resolvePermissionSnapshot,
   updatePermissionPolicyConfig
-} from "./permission-policy.js";
+} from "./services/permission/permission-policy.service.js";
 import {
   canTriggerOpsAlert,
   getOpsMetricsSummary,
@@ -80,7 +80,7 @@ import {
   upsertCityCompliancePolicy,
   upsertDeviceRiskProfile,
   upsertRiskUserLabel
-} from "./risk-control.js";
+} from "./services/risk/risk-control.service.js";
 import {
   getWarehouseCatalogItems,
   listInventoryBatches,
@@ -109,7 +109,7 @@ import {
   removeUserCartItem,
   setUserCartAddress,
   updateUserCartItem
-} from "./cart-service.js";
+} from "./services/cart/cart.service.js";
 // trade.service.js 的 createTradeRecord / getTradeRecord / listTradeRecords / nextTradeNo /
 // splitCartItemsByWarehouse 已全部由 routes/trade.routes.js 直接 import（M3 Round D.2）
 // V2 重构 M5.2：aftersale 域拆 review/refund/sla 三子 service

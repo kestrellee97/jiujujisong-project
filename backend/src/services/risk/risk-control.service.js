@@ -1,4 +1,12 @@
-import { createRiskControlRepository } from "./repositories/risk-control-repository.js";
+// V2 重构 M7.1：risk 域抽出
+// 来源：backend/src/risk-control.js 整体搬迁（550 行，13 export，业务行为零变化）
+// 5 子领域：policy / user-labels / device-profiles / city-compliance / evaluation
+// 调用方：
+//   - services/risk/order-risk.service.js (evaluateOrderRisk)
+//   - routes/{risk,ops}.routes.js (待 M7.3 实迁后)
+//   - routes/health.routes.js (getRiskPolicyConfig)
+
+import { createRiskControlRepository } from "../../repositories/risk-control-repository.js";
 
 const {
   riskPolicyConfig,
