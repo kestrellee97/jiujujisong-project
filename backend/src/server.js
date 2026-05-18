@@ -29,8 +29,14 @@ const port = process.env.PORT || 3100;
 setOrderStatusTransitionGuard(({ order, toStatus, context }) =>
   ensureOrderStateTransition({ order, toStatus, context })
 );
-app.use(cors());
-app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf?.toString("utf8") || ""; } }));
+// post-v2 #2: CORS allowlist。prod 必须显式 ALLOWED_ORIGINS；dev 不设默认放开。
+const corsOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean)
+  : (process.env.NODE_ENV === "production" ? false : true);
+app.use(cors({ origin: corsOrigins, credentials: true }));
+// post-v2 #26: json body 显式 limit（默认 200kb）。aftersale attachments 路径单独放宽（见 routes/aftersale.routes.js）。
+const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT || "200kb";
+app.use(express.json({ limit: JSON_BODY_LIMIT, verify: (req, _res, buf) => { req.rawBody = buf?.toString("utf8") || ""; } }));
 app.use(createTraceMiddleware({ resolveActor }));
 registerRoutes(app);
 app.use(errorHandler);
