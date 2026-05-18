@@ -514,6 +514,26 @@ const MIGRATIONS = [
         payload_json TEXT NOT NULL
       );
     `
+  },
+  {
+    // post-v2 #5: riders 池从硬编码 fixture 迁数据库
+    id: "20260517_004_post_v2_riders",
+    sql: `
+      CREATE TABLE IF NOT EXISTS riders (
+        rider_id TEXT PRIMARY KEY,
+        rider_name TEXT NOT NULL,
+        phone TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        warehouse_id TEXT NOT NULL DEFAULT '',
+        zone TEXT NOT NULL DEFAULT '',
+        max_in_flight INTEGER NOT NULL DEFAULT 3,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_riders_status_warehouse
+        ON riders(status, warehouse_id);
+    `
   }
 ];
 

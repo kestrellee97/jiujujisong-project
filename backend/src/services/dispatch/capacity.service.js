@@ -24,12 +24,10 @@ import {
 import { canFulfillAllItems } from "../order/reservation.service.js";
 import { orders } from "../order/order-store.js";
 
-// rider 池 fixture（D.1 从 server.js 搬入；M4 时考虑是否进 data.js 或专门的 rider 池 repo）
-export const riders = [
-  { riderId: "rider_001", riderName: "张三", phone: "13800000001", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS },
-  { riderId: "rider_002", riderName: "李四", phone: "13800000002", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS },
-  { riderId: "rider_003", riderName: "王五", phone: "13800000003", active: true, maxInFlight: RIDER_MAX_ACTIVE_ORDERS }
-];
+// post-v2 #5：rider 池从硬编码 fixture 迁到 repositories/riders-repository.js（SQL backed）。
+// 保留 `riders` export 名以兼容 dispatch.routes.js 旧 import；底层来源 = riders 表。
+import { riders, upsertRider, reloadRiders } from "../../repositories/riders-repository.js";
+export { riders, upsertRider, reloadRiders };
 
 // 本地副本：避免与 order.service.js#countActiveOrdersByWarehouse 形成 ESM 循环。
 // M4 dispatch 域深化时合并 —— 逻辑与 order.service.js 同源（read-only 查询 orders 单例）。
