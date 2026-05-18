@@ -28,7 +28,7 @@
 
 import { sendOrderStateMachineAlert } from "../../utils/alerts.js";
 import { logWarn } from "../../utils/logger.js";
-import { orders } from "./order-store.js";
+import { orders, getOrdersByStatus } from "./order-store.js";
 import { listOrdersForAnalytics } from "./order.service.js";
 // D.1 commit 2：runOrderTimeoutSweep 搬入；依赖 broadcastOrderUpdate + settleInventoryForCancelledOrder
 import { broadcastOrderUpdate } from "./presenter.js";
@@ -537,10 +537,9 @@ export function markOrderCompleted(orderId) {
 
 export function expirePendingPaymentOrders() {
   const expiredOrders = [];
-  for (const order of orders.values()) {
-    if (order.status !== "PENDING_PAYMENT") {
-      continue;
-    }
+  // post-v2 #6: use byStatus index (snapshot before mutation to avoid index churn during iteration)
+  const pending = getOrdersByStatus(["PENDING_PAYMENT"]);
+  for (const order of pending) {
     if (order.payExpireAt > now()) {
       continue;
     }

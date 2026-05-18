@@ -22,7 +22,7 @@ import {
   WAREHOUSE_SATURATED_ORDER_THRESHOLD
 } from "../../config/constants.js";
 import { canFulfillAllItems } from "../order/reservation.service.js";
-import { orders } from "../order/order-store.js";
+import { orders, getOrdersByWarehouseStatus } from "../order/order-store.js";
 
 // post-v2 #5：rider 池从硬编码 fixture 迁到 repositories/riders-repository.js（SQL backed）。
 // 保留 `riders` export 名以兼容 dispatch.routes.js 旧 import；底层来源 = riders 表。
@@ -36,16 +36,8 @@ function countActiveOrdersByWarehouseLocal(warehouseId = "") {
   if (!normalizedWarehouseId) {
     return 0;
   }
-  let count = 0;
-  for (const order of orders.values()) {
-    if (order.warehouseId !== normalizedWarehouseId) {
-      continue;
-    }
-    if (order.status === "PAID" || order.status === "FULFILLING") {
-      count += 1;
-    }
-  }
-  return count;
+  // post-v2 #6: use byWarehouseStatus index instead of full orders.values() scan
+  return getOrdersByWarehouseStatus(normalizedWarehouseId, ["PAID", "FULFILLING"]).length;
 }
 
 export async function selectWarehouseByRules(lat, lng, normalizedItems = []) {

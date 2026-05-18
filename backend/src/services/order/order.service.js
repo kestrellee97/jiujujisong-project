@@ -27,7 +27,7 @@ import { recordChannelEvent } from "../marketing/channel-attribution.service.js"
 import { resolveSkuOrderLine } from "../catalog/catalog.service.js";;
 import { getRouteEstimate } from "../../utils/route.js";
 import { logWarn } from "../../utils/logger.js";
-import { orders } from "./order-store.js";
+import { orders, getOrdersByWarehouseStatus } from "./order-store.js";
 import {
   createOrderFromReservation,
   getAvailableStock,
@@ -133,16 +133,8 @@ export function countActiveOrdersByWarehouse(warehouseId = "") {
   if (!normalizedWarehouseId) {
     return 0;
   }
-  let count = 0;
-  for (const order of orders.values()) {
-    if (order.warehouseId !== normalizedWarehouseId) {
-      continue;
-    }
-    if (order.status === "PAID" || order.status === "FULFILLING") {
-      count += 1;
-    }
-  }
-  return count;
+  // post-v2 #6: use byWarehouseStatus index instead of full orders.values() scan
+  return getOrdersByWarehouseStatus(normalizedWarehouseId, ["PAID", "FULFILLING"]).length;
 }
 
 export function countRiderActiveOrders(riderId = "", { excludeOrderId = "" } = {}) {
