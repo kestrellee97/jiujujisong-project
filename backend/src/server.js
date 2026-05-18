@@ -22,6 +22,9 @@ import { startAfterSaleSlaSweeper } from "./jobs/aftersale-sla.sweeper.js";
 import { startOpsMonitorSweeper } from "./jobs/ops-monitor.sweeper.js";
 import { DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS, DISPATCH_WAITING_TIMEOUT_MINUTES } from "./config/constants.js";
 
+// post-v2 #23: setMaxListeners(64) 保留 —— 5 个 sweeper + ws-server + cors + express +
+// trace middleware + bootstrap signal handlers 接近默认 10 上限。审计后保留 64 防御性配置；
+// 后续可写 listener leak 检测脚本（依赖运行时观察，非静态可改）
 if (process.getMaxListeners() < 64) process.setMaxListeners(64);
 const app = express();
 const port = process.env.PORT || 3100;
@@ -60,20 +63,61 @@ server.listen(port, () => {
 });
 
 const envSec = (key, def) => Math.max(1, Number(process.env[key] || def)) * 1000;
-startOrderTimeoutSweeper({ runFn: runOrderTimeoutSweep });
-startDispatchReassignSweeper({
+
+// post-v2 #21: 5 个 sweeper 启动加 jitter，避免 cold start 后第一波同时触发
+const sweeperStops = [];
+function startWithJitter(name, startFn, args) {
+  const intervalMs = Number(args.intervalMs || 0);
+  const delay = Math.floor(Math.random() * (intervalMs || 1000));
+  setTimeout(() => {
+    const handle = startFn(args);
+    // sweeper start* 函数返回 setInterval handle；wrap 成 clearInterval thunk
+    if (handle) sweeperStops.push({ name, stop: () => clearInterval(handle) });
+  }, delay);
+}
+startWithJitter("order-timeout", startOrderTimeoutSweeper, { runFn: runOrderTimeoutSweep });
+startWithJitter("dispatch-reassign", startDispatchReassignSweeper, {
   runFn: () => runDispatchTimeoutReassignSweep({ timeoutMinutes: DISPATCH_WAITING_TIMEOUT_MINUTES, limit: 100, trigger: "scheduler", dryRun: false }),
   intervalMs: DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS * 1000
 });
-startRefundReconcileSweeper({
+startWithJitter("refund-reconcile", startRefundReconcileSweeper, {
   runFn: () => runRefundReconcileSweep({ limit: 100, minAgeMs: 30 * 1000, trigger: "scheduler" }),
   intervalMs: envSec("REFUND_RECONCILE_INTERVAL_SECONDS", 300)
 });
-startAfterSaleSlaSweeper({
+startWithJitter("aftersale-sla", startAfterSaleSlaSweeper, {
   runFn: () => runAfterSaleSlaSweep({ trigger: "scheduler", limit: 500 }),
   intervalMs: envSec("AFTERSALE_SLA_SWEEP_INTERVAL_SECONDS", 600)
 });
-startOpsMonitorSweeper({
+startWithJitter("ops-monitor", startOpsMonitorSweeper, {
   runFn: () => runOpsMonitorSweep({ trigger: "scheduler" }),
   intervalMs: envSec("OPS_MONITOR_SWEEP_INTERVAL_SECONDS", 60)
 });
+
+// post-v2 #22: graceful shutdown on SIGTERM / SIGINT
+// 关闭顺序：1) 停 5 个 sweeper (clearInterval) 2) 关 HTTP server (drain in-flight)
+// 3) 让 store beforeExit hook 触发 flush 4) process.exit(0)
+let shuttingDown = false;
+function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logInfo("server.shutdown_initiated", { signal });
+  for (const { name, stop } of sweeperStops) {
+    try { stop(); } catch (err) { logWarn("server.sweeper_stop_failed", { name, error: String(err?.message || err) }); }
+  }
+  server.close((err) => {
+    if (err) {
+      logWarn("server.close_failed", { error: String(err?.message || err) });
+      process.exit(1);
+    }
+    logInfo("server.shutdown_complete", {});
+    // 让 beforeExit 钩子触发 flush（order-store/marketing-store/catalog-store init 注册）
+    process.exit(0);
+  });
+  // 强制超时：30 秒后还在 drain 就硬退
+  setTimeout(() => {
+    logWarn("server.shutdown_forced", { signal });
+    process.exit(1);
+  }, 30000).unref();
+}
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));

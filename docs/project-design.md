@@ -17,7 +17,7 @@
 2. `backend/src/server.js`：HTTP 网关与领域编排层。
 3. 领域模块：订单、支付、会员、营销、风控、售后、看板等。
 4. 存储层：
-   - 关系型业务表（SQLite，后续可平滑迁移 MySQL）。
+   - 关系型业务表（SQLite，V2 终态使用 node:sqlite；详 post-v2 #24 关于 MySQL 迁移路径的评估）。
    - `state_kv` 仅作为历史兼容层（非主业务实体）。
 5. 数据迁移层：
    - `schema_migrations` 版本化迁移（`backend/src/migrations.js`）。
