@@ -51,6 +51,23 @@ function loadEnvFiles() {
 
 loadEnvFiles();
 
+// post-v2 #4: WECHAT_REFUND_MODE prod 默认是 MOCK 等于退款全自动通过；prod 启动时必须显式覆盖。
+function assertProductionConfigSafety() {
+  if (String(process.env.NODE_ENV || "").toLowerCase() !== "production") {
+    return;
+  }
+  const refundMode = String(process.env.WECHAT_REFUND_MODE || "MOCK").toUpperCase();
+  if (refundMode === "MOCK") {
+    process.stderr.write(
+      "[bootstrap] FATAL: NODE_ENV=production but WECHAT_REFUND_MODE=MOCK; " +
+      "all refunds would auto-succeed without real payout. " +
+      "Set WECHAT_REFUND_MODE to V2 or V3 explicitly.\n"
+    );
+    process.exit(1);
+  }
+}
+assertProductionConfigSafety();
+
 if (process.getMaxListeners() < 64) {
   process.setMaxListeners(64);
 }
