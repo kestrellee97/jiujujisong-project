@@ -1,0 +1,7 @@
+<view
+  class="jj-card {{tappable ? 'jj-card--tappable' : ''}}"
+  style="padding: {{padding}}; border-radius: {{radius}};"
+  bindtap="handleTap"
+>
+  <slot/>
+</view>

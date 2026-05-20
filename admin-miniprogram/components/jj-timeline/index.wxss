@@ -1,0 +1,85 @@
+/* JJTimeline — 垂直时间轴, 3 state (done/current/pending) × 2 variant (dot/bar) */
+.jj-tl { padding-left: 8rpx; }
+
+.jj-tl__row {
+  display: flex;
+  gap: 28rpx;
+  min-height: 112rpx;
+}
+
+.jj-tl__row--last { min-height: auto; }
+
+.jj-tl__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 4rpx;
+}
+
+/* ====== Dot variant ====== */
+.jj-tl__dot {
+  width: 20rpx; height: 20rpx; border-radius: 50%;
+  flex-shrink: 0;
+}
+.jj-tl__dot--done    { background: var(--brand); }
+.jj-tl__dot--current {
+  width: 28rpx; height: 28rpx;
+  background: var(--brand);
+  box-shadow: 0 0 0 8rpx var(--brand-50);
+}
+.jj-tl__dot--pending {
+  background: transparent;
+  border: 3rpx solid var(--ink-5);
+}
+
+/* ====== Bar variant ====== */
+.jj-tl__bar {
+  width: 8rpx; height: 40rpx;
+  border-radius: 4rpx;
+  flex-shrink: 0;
+}
+.jj-tl__bar--done    { background: var(--brand); }
+.jj-tl__bar--current { background: var(--brand); }
+.jj-tl__bar--pending { background: var(--ink-5); }
+
+/* ====== Connector line ====== */
+.jj-tl__line {
+  flex: 1;
+  width: 4rpx;
+  margin-top: 8rpx;
+  min-height: 40rpx;
+}
+.jj-tl__line--done    { background: var(--brand); }
+.jj-tl__line--current { background: var(--line-2); }
+.jj-tl__line--pending { background: var(--line-2); }
+
+/* ====== Body ====== */
+.jj-tl__body {
+  flex: 1;
+  padding-bottom: 28rpx;
+}
+.jj-tl__row--last .jj-tl__body { padding-bottom: 0; }
+
+.jj-tl__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.jj-tl__title { font-size: var(--fs-14); }
+.jj-tl__title--done    { font-weight: 600; color: var(--ink-1); }
+.jj-tl__title--current { font-weight: 600; color: var(--ink-1); }
+.jj-tl__title--pending { font-weight: 400; color: var(--ink-4); }
+
+.jj-tl__time {
+  font-size: var(--fs-12);
+  color: var(--ink-4);
+}
+
+.jj-tl__desc {
+  font-size: var(--fs-13);
+  color: var(--ink-3);
+  margin-top: var(--sp-1);
+  line-height: 1.5;
+}

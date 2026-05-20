@@ -1,0 +1,16 @@
+/* JJCard — 白底卡片，浅阴影 + 圆角，调用方可传 padding / radius 覆盖 */
+.jj-card {
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  border: 1rpx solid var(--line);
+  box-sizing: border-box;
+}
+
+.jj-card--tappable {
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.jj-card--tappable:active {
+  transform: scale(0.985);
+  box-shadow: var(--shadow-2);
+}

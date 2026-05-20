@@ -1,0 +1,9 @@
+<view class="jj-notice jj-notice--{{tone}}">
+  <view class="jj-notice__icon">
+    <slot name="icon"/>
+  </view>
+  <view class="jj-notice__body">
+    <slot>{{text}}</slot>
+  </view>
+  <view wx:if="{{closable}}" class="jj-notice__close" bindtap="handleClose" hover-class="jj-notice__close--hover">×</view>
+</view>

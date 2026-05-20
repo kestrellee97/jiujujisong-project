@@ -1,0 +1,3 @@
+<view class="jj-tag jj-tag--{{tone}} {{subtle ? 'jj-tag--subtle' : 'jj-tag--solid'}}">
+  <slot>{{text}}</slot>
+</view>

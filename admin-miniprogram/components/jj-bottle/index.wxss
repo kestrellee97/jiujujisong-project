@@ -1,0 +1,36 @@
+/* JJBottle — 商品占位渐变色块 (6 tones) */
+.jj-bottle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  flex-shrink: 0;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+  box-sizing: border-box;
+}
+
+.jj-bottle__pattern {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.05) 0,
+    rgba(255, 255, 255, 0.05) 2rpx,
+    transparent 2rpx,
+    transparent 16rpx
+  );
+  pointer-events: none;
+}
+
+.jj-bottle__label { position: relative; z-index: 1; }
+
+/* ====== Tones (linear gradient 160deg) ====== */
+.jj-bottle--brand   { background: linear-gradient(160deg, #0A5FFF 0%, #084BD1 100%); color: #fff; }
+.jj-bottle--amber   { background: linear-gradient(160deg, #B8791C 0%, #8B5A0F 100%); color: #FFF4D9; }
+.jj-bottle--crimson { background: linear-gradient(160deg, #8B1E2F 0%, #5E1220 100%); color: #FFD9DD; }
+.jj-bottle--golden  { background: linear-gradient(160deg, #D4A226 0%, #A87B0F 100%); color: #FFF7DC; }
+.jj-bottle--teal    { background: linear-gradient(160deg, #0F766E 0%, #0B5A55 100%); color: #D6F1EE; }
+.jj-bottle--slate   { background: linear-gradient(160deg, #3B4252 0%, #242832 100%); color: #E5E9F0; }

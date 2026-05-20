@@ -1,0 +1,27 @@
+<view class="jj-tl">
+  <block wx:for="{{items}}" wx:key="index">
+    <view class="jj-tl__row {{index === items.length - 1 ? 'jj-tl__row--last' : ''}}">
+      <view class="jj-tl__rail">
+        <view
+          wx:if="{{variant === 'dot'}}"
+          class="jj-tl__dot jj-tl__dot--{{item.state || 'pending'}}"
+        />
+        <view
+          wx:else
+          class="jj-tl__bar jj-tl__bar--{{item.state || 'pending'}}"
+        />
+        <view
+          wx:if="{{index !== items.length - 1}}"
+          class="jj-tl__line jj-tl__line--{{item.state || 'pending'}}"
+        />
+      </view>
+      <view class="jj-tl__body">
+        <view class="jj-tl__head">
+          <view class="jj-tl__title jj-tl__title--{{item.state || 'pending'}}">{{item.title}}</view>
+          <view wx:if="{{item.time}}" class="jj-tl__time num">{{item.time}}</view>
+        </view>
+        <view wx:if="{{item.desc}}" class="jj-tl__desc">{{item.desc}}</view>
+      </view>
+    </view>
+  </block>
+</view>
