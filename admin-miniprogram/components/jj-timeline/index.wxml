@@ -1,4 +1,4 @@
-<view class="jj-tl">
+<view class="jj-tl custom-class">
   <block wx:for="{{items}}" wx:key="index">
     <view class="jj-tl__row {{index === items.length - 1 ? 'jj-tl__row--last' : ''}}">
       <view class="jj-tl__rail">

@@ -3,6 +3,7 @@
 // props: tone (default/brand/success/warning/error/info), subtle (默认 true), text (slot fallback)
 Component({
   options: { multipleSlots: true, addGlobalClass: true },
+  externalClasses: ["custom-class"],
   properties: {
     tone: { type: String, value: "default" },
     subtle: { type: Boolean, value: true },

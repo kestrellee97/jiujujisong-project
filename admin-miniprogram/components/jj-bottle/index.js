@@ -3,6 +3,7 @@
 // props: category (品类文字), tone (brand/amber/crimson/golden/teal/slate), size (rpx)
 Component({
   options: { multipleSlots: true, addGlobalClass: true },
+  externalClasses: ["custom-class"],
   properties: {
     category: { type: String, value: "白酒" },
     tone: { type: String, value: "brand" },

@@ -4,6 +4,7 @@
 // event: bindclose → 用户点 X 关闭
 Component({
   options: { multipleSlots: true, addGlobalClass: true },
+  externalClasses: ["custom-class"],
   properties: {
     tone: { type: String, value: "info" },
     text: { type: String, value: "" },

@@ -16,6 +16,11 @@ page {
   --bg: #F7F4F1;
   --surface: #FFFFFF;
   --surface-2: #FBF8F5;
+  --on-solid: #FFFFFF;
+  --tag-default-bg: #F1F3F6;
+  --overlay-black-soft: rgba(0, 0, 0, 0.04);
+  --overlay-white-soft: rgba(255, 255, 255, 0.05);
+  --spinner-track-on-solid: rgba(255, 255, 255, 0.3);
 
   --success: #00A870;
   --success-bg: #E6F7F0;
@@ -27,6 +32,25 @@ page {
   --info-bg: #E8F2FF;
   --gold: #C8A24B;
   --gold-bg: #FAF1DC;
+
+  --bottle-brand-start: #0A5FFF;
+  --bottle-brand-end: #084BD1;
+  --bottle-amber-start: #B8791C;
+  --bottle-amber-end: #8B5A0F;
+  --bottle-crimson-start: #8B1E2F;
+  --bottle-crimson-end: #5E1220;
+  --bottle-golden-start: #D4A226;
+  --bottle-golden-end: #A87B0F;
+  --bottle-teal-start: #0F766E;
+  --bottle-teal-end: #0B5A55;
+  --bottle-slate-start: #3B4252;
+  --bottle-slate-end: #242832;
+  --bottle-on-brand: #FFFFFF;
+  --bottle-on-amber: #FFF4D9;
+  --bottle-on-crimson: #FFD9DD;
+  --bottle-on-golden: #FFF7DC;
+  --bottle-on-teal: #D6F1EE;
+  --bottle-on-slate: #E5E9F0;
 
   --r-xs: 4rpx;
   --r-sm: 12rpx;

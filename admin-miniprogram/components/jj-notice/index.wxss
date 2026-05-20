@@ -21,7 +21,7 @@
   opacity: 0.55;
   border-radius: var(--r-sm);
 }
-.jj-notice__close--hover { opacity: 1; background: rgba(0,0,0,0.04); }
+.jj-notice__close--hover { opacity: 1; background: var(--overlay-black-soft); }
 
 .jj-notice--info    { background: var(--info-bg);    color: var(--info);    border-left-color: var(--info); }
 .jj-notice--warning { background: var(--warning-bg); color: var(--warning); border-left-color: var(--warning); }

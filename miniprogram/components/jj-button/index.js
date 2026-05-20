@@ -4,6 +4,7 @@
 // event: bindtap → triggerEvent("tap")
 Component({
   options: { multipleSlots: true, addGlobalClass: true },
+  externalClasses: ["custom-class"],
   properties: {
     kind: { type: String, value: "primary" },
     size: { type: String, value: "md" },

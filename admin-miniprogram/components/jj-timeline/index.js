@@ -3,6 +3,7 @@
 // props: items: [{ title, time, desc, state: 'done'|'current'|'pending' }], variant: 'dot'|'bar'
 Component({
   options: { multipleSlots: true, addGlobalClass: true },
+  externalClasses: ["custom-class"],
   properties: {
     items: { type: Array, value: [] },
     variant: { type: String, value: "dot" }

@@ -25,5 +25,9 @@ backend/data/regression-*.db
 # 本地业务归档（不该进 repo）
 归档.zip
 
+# 本地 AI/设计工作区（设计稿未定版前不进主代码）
+.claude/
+设计/
+
 # 微信开发者工具个人 IDE 配置（项目共享配置在 project.config.json）
 miniprogram/project.private.config.json

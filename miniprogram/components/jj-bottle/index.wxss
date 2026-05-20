@@ -17,8 +17,8 @@
   inset: 0;
   background-image: repeating-linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.05) 0,
-    rgba(255, 255, 255, 0.05) 2rpx,
+    var(--overlay-white-soft) 0,
+    var(--overlay-white-soft) 2rpx,
     transparent 2rpx,
     transparent 16rpx
   );
@@ -28,9 +28,9 @@
 .jj-bottle__label { position: relative; z-index: 1; }
 
 /* ====== Tones (linear gradient 160deg) ====== */
-.jj-bottle--brand   { background: linear-gradient(160deg, #0A5FFF 0%, #084BD1 100%); color: #fff; }
-.jj-bottle--amber   { background: linear-gradient(160deg, #B8791C 0%, #8B5A0F 100%); color: #FFF4D9; }
-.jj-bottle--crimson { background: linear-gradient(160deg, #8B1E2F 0%, #5E1220 100%); color: #FFD9DD; }
-.jj-bottle--golden  { background: linear-gradient(160deg, #D4A226 0%, #A87B0F 100%); color: #FFF7DC; }
-.jj-bottle--teal    { background: linear-gradient(160deg, #0F766E 0%, #0B5A55 100%); color: #D6F1EE; }
-.jj-bottle--slate   { background: linear-gradient(160deg, #3B4252 0%, #242832 100%); color: #E5E9F0; }
+.jj-bottle--brand   { background: linear-gradient(160deg, var(--bottle-brand-start) 0%, var(--bottle-brand-end) 100%); color: var(--bottle-on-brand); }
+.jj-bottle--amber   { background: linear-gradient(160deg, var(--bottle-amber-start) 0%, var(--bottle-amber-end) 100%); color: var(--bottle-on-amber); }
+.jj-bottle--crimson { background: linear-gradient(160deg, var(--bottle-crimson-start) 0%, var(--bottle-crimson-end) 100%); color: var(--bottle-on-crimson); }
+.jj-bottle--golden  { background: linear-gradient(160deg, var(--bottle-golden-start) 0%, var(--bottle-golden-end) 100%); color: var(--bottle-on-golden); }
+.jj-bottle--teal    { background: linear-gradient(160deg, var(--bottle-teal-start) 0%, var(--bottle-teal-end) 100%); color: var(--bottle-on-teal); }
+.jj-bottle--slate   { background: linear-gradient(160deg, var(--bottle-slate-start) 0%, var(--bottle-slate-end) 100%); color: var(--bottle-on-slate); }

@@ -12,7 +12,7 @@
 }
 
 /* ====== tone × subtle (浅底，文字着色) ====== */
-.jj-tag--subtle.jj-tag--default { background: #F1F3F6; color: var(--ink-3); }
+.jj-tag--subtle.jj-tag--default { background: var(--tag-default-bg); color: var(--ink-3); }
 .jj-tag--subtle.jj-tag--brand   { background: var(--brand-50);   color: var(--brand); }
 .jj-tag--subtle.jj-tag--success { background: var(--success-bg); color: var(--success); }
 .jj-tag--subtle.jj-tag--warning { background: var(--warning-bg); color: var(--warning); }
@@ -20,7 +20,7 @@
 .jj-tag--subtle.jj-tag--info    { background: var(--info-bg);    color: var(--info); }
 
 /* ====== tone × solid (深底，白字) ====== */
-.jj-tag--solid { color: #fff; }
+.jj-tag--solid { color: var(--on-solid); }
 .jj-tag--solid.jj-tag--default { background: var(--ink-3); }
 .jj-tag--solid.jj-tag--brand   { background: var(--brand); }
 .jj-tag--solid.jj-tag--success { background: var(--success); }

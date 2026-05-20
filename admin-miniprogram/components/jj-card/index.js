@@ -5,6 +5,7 @@
 // event: bindtap → 触发 onTap
 Component({
   options: { multipleSlots: true, addGlobalClass: true },
+  externalClasses: ["custom-class"],
   properties: {
     padding: { type: String, value: "var(--sp-4)" }, // 16rpx via token alias; 调用方可传 var(--sp-6) 等
     radius: { type: String, value: "var(--r-lg)" },
