@@ -1,0 +1,124 @@
+<view class="page orders-page">
+  <view class="order-top">
+    <image class="ice-bg-image" src="/assets/jiuxiaoer-ice-top.jpg" mode="widthFix" />
+    <view class="search-bar">
+      <view class="search-icon">⌕</view>
+      <input class="search-input" placeholder="搜索订单商品/订单号" value="{{searchKeyword}}" bindinput="onInputSearch" />
+      <view wx:if="{{searchKeyword}}" class="search-clear" bindtap="onTapClearSearch">×</view>
+    </view>
+  </view>
+
+  <view class="orders-title">配送订单</view>
+
+  <view class="tab-row">
+    <block wx:for="{{tabOptions}}" wx:key="key">
+      <view class="tab-item {{activeTab === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onTapTab">
+        {{item.label}}
+      </view>
+    </block>
+    <picker mode="selector" range="{{otherStatusOptions}}" range-key="label" value="{{otherStatusIndex}}" bindchange="onChangeOtherStatus">
+      <view class="other-filter {{otherStatusIndex > 0 ? 'active' : ''}}">{{otherStatusOptions[otherStatusIndex].label}} ▾</view>
+    </picker>
+  </view>
+
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <block wx:if="{{orders.length > 0}}">
+    <block wx:for="{{orders}}" wx:key="orderId">
+      <view class="order-card">
+        <view class="order-head" data-order-id="{{item.orderId}}" bindtap="onTapOpenOrder">
+          <view class="order-place">{{item.cityText}} | {{item.createdAtText}}</view>
+          <view class="order-status">{{item.statusText}}</view>
+        </view>
+
+        <view class="goods-section" data-order-id="{{item.orderId}}" bindtap="onTapOpenOrder">
+          <image wx:if="{{item.firstItemImage}}" class="goods-thumb" src="{{item.firstItemImage}}" mode="aspectFill" />
+          <jj-bottle wx:else category="酒" tone="brand" size="{{112}}" />
+          <view class="goods-main">
+            <view class="goods-name ellipsis">{{item.firstItem.name || '商品明细'}}</view>
+            <view class="goods-spec">{{item.firstItem.spec || item.firstItem.skuId}}</view>
+            <view class="goods-qty num">x{{item.firstItem.qty || item.itemCount}}</view>
+          </view>
+          <view class="goods-price">
+            <view class="line-price num">¥{{item.firstLineAmountText}}</view>
+            <view class="total-price num">¥{{item.totalAmountText}}</view>
+            <view class="goods-count">共 {{item.itemCount}} 件</view>
+            <view wx:if="{{item.canExpand}}" class="expand-btn" data-order-id="{{item.orderId}}" catchtap="onTapToggleExpand">
+              {{item.expanded ? '收起' : '展开'}} ▾
+            </view>
+          </view>
+        </view>
+
+        <view wx:if="{{item.expanded}}" class="expanded-list">
+          <block wx:for="{{item.items}}" wx:for-item="sku" wx:key="skuId">
+            <view class="expanded-row">
+              <view class="ellipsis">{{sku.name}}</view>
+              <view class="num">x{{sku.qty}} · ¥{{sku.lineAmount}}</view>
+            </view>
+          </block>
+        </view>
+
+        <view wx:if="{{item.status === 'PAID' || item.status === 'FULFILLING' || item.hasAfterSale}}" class="progress-panel">
+          <view class="progress-track">
+            <view class="store-icon">店</view>
+            <view class="progress-text">{{item.progressText}}</view>
+            <view class="finish-icon">收</view>
+          </view>
+          <view class="progress-tip">
+            <block wx:if="{{item.hasAfterSale}}">售后处理中，共 {{item.afterSaleCount}} 条记录</block>
+            <block wx:else>如有疑问可联系客服处理</block>
+          </view>
+          <view wx:if="{{item.hasAfterSale}}" class="aftersale-summary">
+            <view>{{item.afterSaleTypeText}}</view>
+            <view>{{item.afterSaleStatusText}}</view>
+            <view wx:if="{{item.afterSaleAmountText !== '0.00'}}" class="num">¥{{item.afterSaleAmountText}}</view>
+          </view>
+        </view>
+
+        <view class="action-row">
+          <button wx:if="{{item.status === 'PENDING_PAYMENT'}}" class="small-btn primary" data-order-id="{{item.orderId}}" catchtap="onTapPayOrder">去支付</button>
+          <button wx:if="{{item.status === 'PAID' || item.status === 'FULFILLING'}}" class="small-btn" data-order-id="{{item.orderId}}" catchtap="onTapRemind">催单</button>
+          <button wx:if="{{item.canConfirmReceipt}}" class="small-btn primary" data-order-id="{{item.orderId}}" loading="{{receiptSubmitting}}" catchtap="onTapOpenReceiptModal">确认收货</button>
+          <button wx:if="{{item.status === 'PENDING_PAYMENT' || item.status === 'PAID' || item.status === 'FULFILLING'}}" class="small-btn danger" data-order-id="{{item.orderId}}" data-status="{{item.status}}" loading="{{actionLoading}}" catchtap="onTapCancelOrder">取消订单</button>
+          <button wx:if="{{item.status === 'COMPLETED'}}" class="small-btn" data-order-id="{{item.orderId}}" catchtap="onTapInvoice">补开发票</button>
+          <button wx:if="{{item.status === 'COMPLETED'}}" class="small-btn primary" data-order-id="{{item.orderId}}" catchtap="onTapReviewOrder">评价</button>
+          <button wx:if="{{item.status === 'COMPLETED'}}" class="small-btn" data-order-id="{{item.orderId}}" catchtap="onTapCreateAfterSale">申请售后</button>
+          <button wx:if="{{item.status === 'COMPLETED'}}" class="small-btn primary" data-order-id="{{item.orderId}}" catchtap="onTapReorder">再来一单</button>
+          <button class="small-btn" data-order-id="{{item.orderId}}" catchtap="onTapCustomerService">联系客服</button>
+          <button wx:if="{{item.hasAfterSale}}" class="small-btn" data-order-id="{{item.orderId}}" catchtap="onTapOpenAfterSaleProgress">售后进度</button>
+        </view>
+      </view>
+    </block>
+  </block>
+
+  <view wx:else class="empty-card">
+    <image class="empty-rabbit" src="/assets/rabbit-mascot.png" mode="aspectFit" />
+    <view class="empty-title">没有找到订单</view>
+    <view class="empty-sub">换个关键词或筛选条件再试试</view>
+  </view>
+
+  <view class="service-line">客服热线：010-5959</view>
+
+  <view wx:if="{{receiptModalVisible}}" class="modal-mask" catchtap="onTapCloseReceiptModal">
+    <view class="receipt-modal" catchtap="noop">
+      <view class="modal-title">确认收货</view>
+      <view class="modal-sub">请确认以下商品已经收到</view>
+      <scroll-view class="receipt-list" scroll-y="true">
+        <block wx:for="{{receiptPreviewItems}}" wx:key="skuId">
+          <view class="receipt-row">
+            <image wx:if="{{item.image}}" class="receipt-image" src="{{item.image}}" mode="aspectFill" />
+            <view wx:else class="receipt-image placeholder">酒</view>
+            <view class="receipt-main">
+              <view class="receipt-name ellipsis">{{item.name}}</view>
+              <view class="receipt-qty num">x{{item.qty}}</view>
+            </view>
+          </view>
+        </block>
+      </scroll-view>
+      <view class="modal-actions">
+        <button class="modal-btn" loading="{{receiptSubmitting}}" bindtap="onTapCloseReceiptModal">取消</button>
+        <button class="modal-btn primary" loading="{{receiptSubmitting}}" bindtap="onTapConfirmReceipt">确认收货</button>
+      </view>
+    </view>
+  </view>
+</view>

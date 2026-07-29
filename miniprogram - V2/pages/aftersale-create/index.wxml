@@ -1,0 +1,122 @@
+<view class="page aftersale-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <view class="aftersale-hero">
+    <view class="hero-eyebrow">AFTER-SALE SERVICE</view>
+    <view class="hero-title">申请售后</view>
+    <view class="hero-sub">未收货退款、已收货退款、换货，一次只提交新的申请</view>
+  </view>
+
+  <jj-card custom-class="form-card">
+    <view class="section-head">
+      <view>
+        <view class="section-title">发起售后申请</view>
+        <view class="section-sub">仅已付款订单可申请；提交成功后自动进入进度页</view>
+      </view>
+      <jj-tag tone="warning">新增</jj-tag>
+    </view>
+
+    <input class="input" placeholder="请输入订单号" value="{{orderId}}" bindinput="onInputOrderId" />
+    <view class="action-row single">
+      <button class="pill-btn" loading="{{loading}}" bindtap="refreshAll">加载订单</button>
+    </view>
+
+    <jj-notice wx:if="{{order && !canApply}}" tone="warning" custom-class="state-tip">
+      当前订单{{orderStatusText}}，售后功能仅对已经付款的订单生效
+    </jj-notice>
+
+    <picker mode="selector" range="{{typeOptions}}" range-key="label" value="{{typeIndex}}" bindchange="onChangeType">
+      <view class="picker-card">
+        <view>
+          <view class="picker-label">售后类型</view>
+          <view class="picker-value">{{typeOptions[typeIndex].label}}</view>
+        </view>
+        <view class="picker-arrow">›</view>
+      </view>
+    </picker>
+
+    <view class="reason-chips">
+      <view class="reason-chip" data-reason="商品破损" bindtap="onTapReasonChip">商品破损</view>
+      <view class="reason-chip" data-reason="少送漏送" bindtap="onTapReasonChip">少送漏送</view>
+      <view class="reason-chip" data-reason="不想要了" bindtap="onTapReasonChip">不想要了</view>
+      <view class="reason-chip" data-reason="配送超时" bindtap="onTapReasonChip">配送超时</view>
+    </view>
+
+    <input class="input" placeholder="请填写售后原因（必填）" value="{{reason}}" bindinput="onInputReason" />
+    <textarea class="textarea" placeholder="问题描述（可选）" value="{{description}}" bindinput="onInputDescription" />
+
+    <view wx:if="{{order}}" class="refund-selector">
+      <view class="refund-head">
+        <view>
+          <view class="refund-title">{{typeOptions[typeIndex].value === 'RESEND' ? '选择换货商品' : '选择退货退款商品'}}</view>
+          <view class="refund-sub">按商品实付单价和选择数量自动计算，不能重复申请已完成售后的数量</view>
+        </view>
+        <view class="refund-tools">
+          <view class="refund-tool" bindtap="onTapSelectAllRefundItems">全选</view>
+          <view class="refund-tool" bindtap="onTapClearRefundItems">清空</view>
+        </view>
+      </view>
+      <block wx:for="{{refundItems}}" wx:key="skuId">
+        <view class="refund-item {{item.qty <= 0 ? 'disabled' : ''}}">
+          <jj-bottle category="酒" tone="amber" size="{{72}}" />
+          <view class="refund-main">
+            <view class="refund-name ellipsis">{{item.name}}</view>
+            <view class="refund-meta">订单数量 {{item.orderQty}} 件 · 剩余可申请 {{item.qty}} 件 · 实付单价 ¥{{item.unitPriceText}}</view>
+            <view wx:if="{{item.completedAfterSaleQty > 0}}" class="refund-line muted">已完成售后 {{item.completedAfterSaleQty}} 件，本次不可重复申请</view>
+            <view wx:if="{{item.qty <= 0}}" class="refund-line">该商品已全部完成售后</view>
+            <view wx:if="{{typeOptions[typeIndex].value !== 'RESEND' && item.refundQty > 0}}" class="refund-line">本项退款 ¥{{item.refundLineAmountText}}（商品 ¥{{item.refundGoodsAmountText}}，配送费 ¥{{item.deliveryFeeRefundAmountText}}）</view>
+          </view>
+          <view class="qty-stepper">
+            <view class="step-btn {{item.canDec ? '' : 'disabled'}}" data-sku-id="{{item.skuId}}" catchtap="onTapRefundQtyDec">-</view>
+            <view class="step-num num">{{item.refundQty}}</view>
+            <view class="step-btn {{item.canInc ? '' : 'disabled'}}" data-sku-id="{{item.skuId}}" catchtap="onTapRefundQtyInc">+</view>
+          </view>
+        </view>
+      </block>
+      <view class="refund-summary">
+        <view>已选 {{selectedRefundQty}} 件</view>
+        <view wx:if="{{typeOptions[typeIndex].value !== 'RESEND'}}" class="refund-amount num">申请退款 ¥{{requestedAmountText}}</view>
+        <view wx:else class="refund-amount">换货不计算退款金额</view>
+      </view>
+    </view>
+
+    <view class="evidence-box" bindtap="onTapChooseEvidence">
+      <view class="evidence-plus">+</view>
+      <view>
+        <view class="evidence-title">上传凭证</view>
+        <view class="evidence-sub">{{evidenceList.length > 0 ? ('已选择 ' + evidenceList.length + ' 张，最多 3 张') : '可补充照片，便于更快处理'}}</view>
+      </view>
+    </view>
+    <view wx:if="{{evidenceList.length > 0}}" class="evidence-list">
+      <block wx:for="{{evidenceList}}" wx:key="*this">
+        <view class="evidence-item">
+          <image class="evidence-img" src="{{item}}" mode="aspectFill" />
+          <view class="evidence-remove" data-index="{{index}}" catchtap="onTapRemoveEvidence">×</view>
+        </view>
+      </block>
+    </view>
+
+    <button class="submit-btn" loading="{{loading}}" disabled="{{order && !canApply}}" bindtap="onTapSubmit">提交售后申请</button>
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="order-card">
+    <view class="section-head">
+      <view>
+        <view class="section-title">关联订单</view>
+        <view class="section-sub num">#{{order.orderId}}</view>
+      </view>
+      <jj-tag tone="{{canApply ? 'brand' : 'warning'}}">{{orderStatusText}}</jj-tag>
+    </view>
+    <view class="order-grid">
+      <view class="order-box">
+        <view class="box-label">实付款</view>
+        <view class="box-value num">¥{{order.summary.totalAmount}}</view>
+      </view>
+      <view class="order-box">
+        <view class="box-label">商品行数</view>
+        <view class="box-value num">{{order.items.length}}</view>
+      </view>
+    </view>
+    <view class="order-address ellipsis-2">{{order.selectedAddressText}}</view>
+  </jj-card>
+</view>

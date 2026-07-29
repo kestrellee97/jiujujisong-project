@@ -1,0 +1,7 @@
+<view
+  class="jj-bottle jj-bottle--{{tone}} custom-class"
+  style="width: {{size}}rpx; height: {{size}}rpx; font-size: {{_fontSize}}rpx;"
+>
+  <view class="jj-bottle__pattern"/>
+  <view class="jj-bottle__label">{{category}}</view>
+</view>

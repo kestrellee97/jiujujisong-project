@@ -1,0 +1,83 @@
+<view class="page cart-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <view class="cart-hero">
+    <view class="hero-copy">
+      <view class="hero-eyebrow">JIU JU JI SONG</view>
+      <view class="hero-title">购物车</view>
+      <view class="hero-sub">确认商品数量后，直接进入支付页</view>
+    </view>
+    <view class="hero-count num">{{cartSummary.selectedCount}}</view>
+  </view>
+
+  <view class="cart-service" bindtap="onTapCustomerService">
+    <view class="cart-service-icon">客</view>
+    <view>联系客服</view>
+  </view>
+
+  <block wx:if="{{cartItems.length > 0}}">
+    <view class="section-title-row">
+      <view class="section-title">已选商品</view>
+      <view class="section-count">共 {{cartSummary.selectedCount}} 件</view>
+    </view>
+
+    <block wx:for="{{cartItems}}" wx:key="skuId">
+      <view data-sku-id="{{item.skuId}}" bindtap="onTapOpenProduct">
+        <jj-card custom-class="cart-item">
+          <image wx:if="{{item.displayImage}}" class="cart-item-image" src="{{item.displayImage}}" mode="aspectFill" />
+          <jj-bottle wx:else category="{{item.category}}" tone="{{item.bottleTone}}" size="{{128}}" />
+          <view class="item-main">
+            <view class="item-name ellipsis">{{item.name}}</view>
+            <view class="item-meta">{{item.spec}}<text wx:if="{{item.abv}}"> · 酒精度 {{item.abv}}</text></view>
+            <view class="item-tags">
+              <jj-tag tone="brand">{{item.stockText}}</jj-tag>
+              <jj-tag wx:if="{{item.origin}}" tone="default">{{item.origin}}</jj-tag>
+            </view>
+            <view class="item-bottom">
+              <view class="price num"><text>¥</text>{{item.price}}</view>
+              <view class="qty-bar">
+                <view class="qty-btn" data-sku-id="{{item.skuId}}" catchtap="onTapMinusQty">-</view>
+                <view class="qty-num num">{{item.qty}}</view>
+                <view class="qty-btn add" data-sku-id="{{item.skuId}}" data-stock="{{item.availableStock}}" catchtap="onTapPlusQty">+</view>
+              </view>
+            </view>
+          </view>
+        </jj-card>
+      </view>
+    </block>
+
+    <jj-card custom-class="checkout-card">
+      <view class="checkout-head">
+        <view>
+          <view class="checkout-title">订单结算</view>
+          <view class="checkout-sub">确认商品和金额后进入支付页</view>
+        </view>
+        <jj-tag tone="brand">年龄已确认</jj-tag>
+      </view>
+      <input class="input" placeholder="输入优惠券码（可选）" value="{{couponCode}}" bindinput="onInputCouponCode" />
+      <view class="price-line">
+        <text>商品小计</text>
+        <text class="num">¥{{cartSummary.goodsAmount}}</text>
+      </view>
+      <view class="price-line total">
+        <text>应付合计</text>
+        <text class="num">¥{{cartSummary.goodsAmount}}</text>
+      </view>
+    </jj-card>
+
+    <view class="cart-bar">
+      <view>
+        <view class="cart-total num">¥{{cartSummary.goodsAmount}}</view>
+        <view class="cart-sub">已选 {{cartSummary.selectedCount}} 件</view>
+      </view>
+      <button class="cart-button" loading="{{submitting}}" bindtap="onTapCheckout">去结算</button>
+    </view>
+  </block>
+
+  <view wx:else class="empty-state">
+    <image class="empty-rabbit" src="/assets/rabbit-mascot.png" mode="aspectFit" />
+    <view class="empty-title">购物车还是空的</view>
+    <view class="empty-sub">去首页挑几件酒，加入后会在这里统一结算</view>
+    <button class="home-button" bindtap="onTapGoHome">去首页选酒</button>
+  </view>
+</view>

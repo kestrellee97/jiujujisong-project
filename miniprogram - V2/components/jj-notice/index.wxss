@@ -1,0 +1,29 @@
+/* JJNotice — 顶部通知条，4 种 tone */
+.jj-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  line-height: 1.5;
+  border-left: 6rpx solid transparent;
+}
+
+.jj-notice__icon { flex-shrink: 0; display: flex; align-items: center; }
+.jj-notice__icon:empty { display: none; }
+.jj-notice__body  { flex: 1; }
+.jj-notice__close {
+  flex-shrink: 0;
+  width: 44rpx; height: 44rpx;
+  display: flex; align-items: center; justify-content: center;
+  font-size: var(--fs-20);
+  opacity: 0.55;
+  border-radius: var(--r-sm);
+}
+.jj-notice__close--hover { opacity: 1; background: var(--overlay-black-soft); }
+
+.jj-notice--info    { background: var(--info-bg);    color: var(--info);    border-left-color: var(--info); }
+.jj-notice--warning { background: var(--warning-bg); color: var(--warning); border-left-color: var(--warning); }
+.jj-notice--error   { background: var(--error-bg);   color: var(--error);   border-left-color: var(--error); }
+.jj-notice--success { background: var(--success-bg); color: var(--success); border-left-color: var(--success); }

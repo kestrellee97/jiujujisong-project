@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "收货信息",
+  "usingComponents": {
+    "jj-card": "/components/jj-card/index",
+    "jj-tag": "/components/jj-tag/index",
+    "jj-notice": "/components/jj-notice/index"
+  }
+}

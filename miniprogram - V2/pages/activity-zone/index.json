@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "活动专区",
+  "usingComponents": {
+    "jj-notice": "/components/jj-notice/index"
+  }
+}

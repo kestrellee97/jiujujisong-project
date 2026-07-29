@@ -1,0 +1,78 @@
+<view class="service-page">
+  <view class="chat-nav">
+    <view class="nav-back" bindtap="onTapBack">‹</view>
+    <view class="nav-main">
+      <view class="nav-title">酒局急送</view>
+      <view wx:if="{{orderId}}" class="nav-sub num">订单 {{orderId}}</view>
+      <view wx:elif="{{skuId}}" class="nav-sub num">商品 {{skuId}}</view>
+      <view wx:else class="nav-sub">在线客服</view>
+    </view>
+    <view class="phone-action" bindtap="onTapPhone">
+      <view class="phone-icon">☎</view>
+      <view class="phone-text">电话</view>
+    </view>
+  </view>
+
+  <scroll-view class="chat-body" scroll-y scroll-into-view="{{lastMessageId}}">
+    <view wx:if="{{contextCards.length > 0 || orderContext}}" class="context-panel">
+      <view class="context-head">
+        <view class="context-title">{{contextTitle || '已带入信息'}}</view>
+        <view wx:if="{{orderContext}}" class="context-total num">实付 ¥{{orderContext.paidAmountText}}</view>
+      </view>
+      <view wx:if="{{orderContext}}" class="order-line num">订单号 {{orderContext.orderId}}</view>
+      <block wx:for="{{contextCards}}" wx:key="skuId">
+        <view class="context-card">
+          <view class="context-cover">
+            <image wx:if="{{item.image}}" class="context-image" src="{{item.image}}" mode="aspectFill" />
+            <view wx:else class="context-image-fallback">酒</view>
+          </view>
+          <view class="context-main">
+            <view class="context-name ellipsis-2">{{item.name}}</view>
+            <view class="context-meta num">
+              <text>{{item.skuId}}</text>
+              <text wx:if="{{item.qty}}"> · x{{item.qty}}</text>
+            </view>
+            <view class="context-price num">
+              <text wx:if="{{orderContext}}">金额 ¥{{item.amountText}}</text>
+              <text wx:else>¥{{item.priceText}}</text>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <block wx:for="{{messages}}" wx:key="id">
+      <view id="{{item.anchorId}}" class="message-row {{item.sender === 'customer' ? 'message-row--right' : ''}}">
+        <view wx:if="{{item.sender === 'system'}}" class="system-message">
+          <view>{{item.content}}</view>
+          <view class="message-time">{{item.time}}</view>
+        </view>
+        <view wx:else class="bubble">
+          <view>{{item.content}}</view>
+          <view class="message-time">{{item.time}}</view>
+        </view>
+      </view>
+    </block>
+  </scroll-view>
+
+  <view class="quick-strip">
+    <view class="quick-chip" bindtap="onTapTool">订单问题</view>
+    <view class="quick-chip" bindtap="onTapTool">配送催单</view>
+    <view class="quick-chip" bindtap="onTapTool">售后退款</view>
+  </view>
+
+  <view class="input-bar">
+    <view class="tool-icon" bindtap="onTapTool">◉</view>
+    <input
+      class="chat-input"
+      placeholder="请输入消息"
+      confirm-type="send"
+      value="{{inputText}}"
+      bindinput="onInputMessage"
+      bindconfirm="onTapSendMessage"
+    />
+    <view class="tool-icon" bindtap="onTapTool">☺</view>
+    <view class="tool-icon" bindtap="onTapTool">□</view>
+    <view class="tool-icon plus" bindtap="onTapSendMessage">+</view>
+  </view>
+</view>

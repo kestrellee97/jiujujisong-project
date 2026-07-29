@@ -1,0 +1,176 @@
+page {
+  --brand: #E71619;
+  --brand-600: #B30E11;
+  --brand-700: #7E0709;
+  --brand-50: #FFF1F2;
+  --brand-100: #FFD9DB;
+
+  --ink-1: #1A0E0F;
+  --ink-2: #3D2E2F;
+  --ink-3: #6B5C5D;
+  --ink-4: #9A8E8F;
+  --ink-5: #C7BFC0;
+
+  --line: #EFE9E6;
+  --line-2: #E5DDDA;
+  --bg: #F7F4F1;
+  --surface: #FFFFFF;
+  --surface-2: #FBF8F5;
+  --on-solid: #FFFFFF;
+  --tag-default-bg: #F1F3F6;
+  --overlay-black-soft: rgba(0, 0, 0, 0.04);
+  --overlay-white-soft: rgba(255, 255, 255, 0.05);
+  --spinner-track-on-solid: rgba(255, 255, 255, 0.3);
+
+  --success: #00A870;
+  --success-bg: #E6F7F0;
+  --warning: #FF8A00;
+  --warning-bg: #FFF4E5;
+  --error: #F5222D;
+  --error-bg: #FEEDEE;
+  --info: #1677FF;
+  --info-bg: #E8F2FF;
+  --gold: #C8A24B;
+  --gold-bg: #FAF1DC;
+
+  --bottle-brand-start: #0A5FFF;
+  --bottle-brand-end: #084BD1;
+  --bottle-amber-start: #B8791C;
+  --bottle-amber-end: #8B5A0F;
+  --bottle-crimson-start: #8B1E2F;
+  --bottle-crimson-end: #5E1220;
+  --bottle-golden-start: #D4A226;
+  --bottle-golden-end: #A87B0F;
+  --bottle-teal-start: #0F766E;
+  --bottle-teal-end: #0B5A55;
+  --bottle-slate-start: #3B4252;
+  --bottle-slate-end: #242832;
+  --bottle-on-brand: #FFFFFF;
+  --bottle-on-amber: #FFF4D9;
+  --bottle-on-crimson: #FFD9DD;
+  --bottle-on-golden: #FFF7DC;
+  --bottle-on-teal: #D6F1EE;
+  --bottle-on-slate: #E5E9F0;
+
+  --r-xs: 4rpx;
+  --r-sm: 12rpx;
+  --r-md: 20rpx;
+  --r-lg: 28rpx;
+  --r-xl: 40rpx;
+  --r-pill: 9999rpx;
+
+  --shadow-1: 0 2rpx 8rpx rgba(26, 14, 15, 0.04);
+  --shadow-2: 0 4rpx 16rpx rgba(26, 14, 15, 0.06);
+  --shadow-3: 0 12rpx 32rpx rgba(26, 14, 15, 0.1);
+  --shadow-brand: 0 12rpx 28rpx rgba(231, 22, 25, 0.22);
+
+  --fs-11: 22rpx;
+  --fs-12: 24rpx;
+  --fs-13: 26rpx;
+  --fs-14: 28rpx;
+  --fs-15: 30rpx;
+  --fs-16: 32rpx;
+  --fs-17: 34rpx;
+  --fs-20: 40rpx;
+  --fs-24: 48rpx;
+  --fs-28: 56rpx;
+
+  --sp-1: 4rpx;
+  --sp-2: 8rpx;
+  --sp-3: 12rpx;
+  --sp-4: 16rpx;
+  --sp-5: 20rpx;
+  --sp-6: 24rpx;
+  --sp-8: 32rpx;
+  --sp-10: 40rpx;
+  --sp-12: 48rpx;
+
+  --hit-area: 88rpx;
+  --btn-height-sm: 56rpx;
+  --btn-height-md: 72rpx;
+  --btn-height-lg: 82rpx;
+  --btn-px-sm: 5px;
+  --btn-px-md: 5px;
+  --btn-px-lg: 5px;
+
+  /* backward compatibility aliases for existing pages */
+  --text-main: var(--ink-1);
+  --text-sub: var(--ink-3);
+  --text-muted: var(--ink-4);
+  --brand-1: var(--brand);
+  --brand-2: var(--brand-600);
+  --brand-3: var(--ink-1);
+  --ok: var(--success);
+  --warn: var(--warning);
+  --danger: var(--error);
+}
+
+.num {
+  font-family: "SF Mono", "Menlo", "Roboto Mono", "PingFang SC", monospace;
+  font-feature-settings: "tnum";
+}
+
+.jjjs-card {
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  border: 1rpx solid var(--line);
+}
+
+.jjjs-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 36rpx;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+.jjjs-tag--brand {
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+
+.jjjs-tag--warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.jjjs-tag--success {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.jjjs-tag--error {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.jjjs-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  border-left: 6rpx solid transparent;
+}
+
+.jjjs-notice--info {
+  background: var(--info-bg);
+  color: var(--info);
+  border-left-color: var(--info);
+}
+
+.jjjs-notice--warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+  border-left-color: var(--warning);
+}
+
+.jjjs-notice--error {
+  background: var(--error-bg);
+  color: var(--error);
+  border-left-color: var(--error);
+}

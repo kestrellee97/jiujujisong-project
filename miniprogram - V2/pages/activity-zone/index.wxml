@@ -1,0 +1,38 @@
+<view class="page activity-zone-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <view class="zone-head">
+    <view class="zone-title">{{title}}</view>
+    <view wx:if="{{subtitle}}" class="zone-sub">{{subtitle}}</view>
+  </view>
+
+  <image wx:if="{{bannerImage}}" class="zone-banner" src="{{bannerImage}}" mode="aspectFill" />
+
+  <view wx:if="{{loading}}" class="empty-state">加载中...</view>
+  <view wx:elif="{{products.length === 0}}" class="empty-state">暂无活动商品</view>
+
+  <view wx:else class="zone-grid">
+    <block wx:for="{{products}}" wx:key="skuId">
+      <view class="zone-product" data-sku-id="{{item.skuId}}" bindtap="onTapOpenProduct">
+        <view class="product-img-wrap">
+          <image wx:if="{{item.imageUrl}}" class="product-img" src="{{item.imageUrl}}" mode="aspectFit" />
+          <view wx:else class="product-cover">{{item.coverText}}</view>
+          <view wx:if="{{item.badgeText}}" class="badge">{{item.badgeText}}</view>
+        </view>
+        <view class="product-name ellipsis-2">{{item.title}}</view>
+        <view wx:if="{{item.subtitle}}" class="product-sub ellipsis">{{item.subtitle}}</view>
+        <view class="price-row">
+          <view>
+            <view class="promo-price">
+              <text wx:if="{{item.promoLabel}}" class="promo-label">{{item.promoLabel}}</text>
+              <text wx:if="{{item.promoPriceText}}">{{item.promoPriceText}}</text>
+              <text wx:else>¥{{item.priceText}}</text>
+            </view>
+            <view wx:if="{{item.originalPriceText}}" class="origin-price">¥{{item.originalPriceText}}</view>
+          </view>
+          <button class="add-btn" catchtap="onTapAddCart" data-sku-id="{{item.skuId}}" data-stock="{{item.availableStock}}">+</button>
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

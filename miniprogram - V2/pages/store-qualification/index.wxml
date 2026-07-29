@@ -1,0 +1,31 @@
+<view class="page qualification-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <view class="head-card">
+    <view class="store-name">{{store.storeName || store.name || '店铺经营者'}}</view>
+    <view class="store-sub">经营者相关资质信息</view>
+  </view>
+
+  <view class="content-card">
+    <view class="section-title">相关资质信息</view>
+    <view class="section-desc">根据相关法律法规要求，经营者相关资质信息公示如下：</view>
+
+    <view class="license-wrap">
+      <image
+        wx:if="{{licenseImage}}"
+        class="license-image"
+        src="{{licenseImage}}"
+        mode="widthFix"
+        bindtap="onPreviewLicense"
+      />
+      <view wx:else class="license-empty">
+        <view class="empty-title">暂无营业执照图片</view>
+        <view class="empty-sub">请在后台店铺资料中上传营业执照</view>
+      </view>
+    </view>
+
+    <view class="note">
+      注：以上营业执照信息来源于商家自行申报及系统数据，具体以公示部门登记为准。经营者需确保信息真实有效，平台也将定期核查。
+    </view>
+  </view>
+</view>

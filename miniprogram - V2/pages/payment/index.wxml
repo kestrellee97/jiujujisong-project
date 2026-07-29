@@ -1,0 +1,136 @@
+<view class="page payment-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <view class="payment-hero">
+    <view class="hero-eyebrow">WECHAT PAY</view>
+    <view class="hero-title">确认支付</view>
+    <view class="hero-sub">支付完成后，附近门店会立即为你备货配送</view>
+  </view>
+
+  <jj-card wx:if="{{order}}" custom-class="address-card">
+    <view class="section-head">
+      <view>
+        <view class="section-title">收货地址</view>
+        <view class="section-sub">{{addressConfirmed ? etaText : '请选择地址库中保存的收货地址'}}</view>
+      </view>
+      <button class="text-btn" loading="{{addressLoading || addressUpdating}}" bindtap="onTapOpenAddressPicker">选择地址</button>
+    </view>
+    <view class="address-row {{addressConfirmed ? '' : 'pending'}}">
+      <view class="pin">址</view>
+      <view class="address-main">
+        <view class="address-text ellipsis-2">{{addressConfirmed ? selectedAddress.displayAddress : '请选择收货地址'}}</view>
+        <view wx:if="{{addressConfirmed}}" class="address-meta">
+          {{selectedAddress.receiverName}} {{selectedAddress.phone}} · {{etaText}}
+        </view>
+        <view wx:else class="address-meta">不会默认使用定位地址，请从地址库选择最终保存的地址</view>
+      </view>
+    </view>
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="pay-card">
+    <view class="pay-head">
+      <view>
+        <view class="section-title">应付金额</view>
+        <view class="pay-amount num"><text>¥</text>{{payAmountText}}</view>
+      </view>
+      <jj-tag tone="{{order.status === 'PENDING_PAYMENT' ? 'warning' : 'success'}}">
+        {{order.status === 'PENDING_PAYMENT' ? '待支付' : '已处理'}}
+      </jj-tag>
+    </view>
+    <view class="order-id num">#{{order.orderId}}</view>
+    <view class="fee-lines">
+      <block wx:for="{{feeLines}}" wx:key="label">
+        <view class="fee-line {{item.strong ? 'total' : ''}}">
+          <text>{{item.label}}</text>
+          <text class="num {{item.discount ? 'discount' : ''}}">{{item.amountText}}</text>
+        </view>
+      </block>
+    </view>
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="items-card">
+    <view class="section-head">
+      <view>
+        <view class="section-title">商品明细</view>
+        <view class="section-sub">共 {{order.items.length}} 件商品</view>
+      </view>
+    </view>
+    <block wx:for="{{order.items}}" wx:key="skuId">
+      <view class="sku-row">
+        <image wx:if="{{item.mainImage || item.image || item.coverImage}}" class="sku-image" src="{{item.mainImage || item.image || item.coverImage}}" mode="aspectFill" />
+        <jj-bottle wx:else category="酒" tone="amber" size="{{72}}" />
+        <view class="sku-main">
+          <view class="sku-name ellipsis">{{item.name}}</view>
+          <view class="sku-meta num">x{{item.qty}}</view>
+        </view>
+        <view class="sku-price num">¥{{item.lineAmount}}</view>
+      </view>
+    </block>
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="method-card">
+    <view class="section-title">支付方式</view>
+    <view class="pay-method">
+      <view class="wechat-icon">微</view>
+      <view class="method-main">
+        <view class="method-title">微信支付</view>
+        <view class="method-sub">当前接入后端支付确认，服务商支付开通后切换微信预支付</view>
+      </view>
+      <view class="method-check">✓</view>
+    </view>
+  </jj-card>
+
+  <view wx:if="{{order}}" class="pay-bar">
+    <button class="cancel-btn" bindtap="onTapCancelPay">暂不支付</button>
+    <button
+      class="pay-btn"
+      loading="{{paying}}"
+      disabled="{{order.status !== 'PENDING_PAYMENT' || !addressConfirmed}}"
+      bindtap="onTapPay"
+    >
+      {{addressConfirmed ? ('微信支付 ¥' + payAmountText) : '先选择地址'}}
+    </button>
+  </view>
+
+  <view wx:if="{{!order && !loading}}" class="empty-state">
+    <view class="empty-title">暂无可支付订单</view>
+    <view class="empty-sub">请返回订单列表重新选择</view>
+    <button class="pay-btn single" bindtap="onTapCancelPay">返回订单</button>
+  </view>
+
+  <view wx:if="{{addressModalVisible}}" class="address-modal-mask" catchtap="onTapCloseAddressPicker">
+    <view class="address-modal" catchtap="noop">
+      <view class="modal-head">
+        <view>
+          <view class="modal-title">选择收货地址</view>
+          <view class="modal-sub">展示用户最终保存的地址，逆解析地址仅作为新增时参考</view>
+        </view>
+        <button class="modal-add-btn" bindtap="onTapAddAddress">新增地址</button>
+      </view>
+
+      <view wx:if="{{addresses.length > 0}}" class="address-list">
+        <block wx:for="{{addresses}}" wx:key="id">
+          <view class="address-option {{selectedAddressId === item.id ? 'active' : ''}} {{item.availabilityStatus === 'OUT_OF_RANGE' ? 'disabled' : ''}}" data-id="{{item.id}}" bindtap="onTapSelectAddress">
+            <view class="option-main">
+              <view class="option-user">
+                <text>{{item.receiverName}}</text>
+                <text class="num">{{item.phone}}</text>
+                <text wx:if="{{item.isDefault}}" class="default-badge">默认</text>
+                <text class="address-status {{item.statusClass}}">{{item.statusText}}</text>
+              </view>
+              <view class="option-address ellipsis-2">{{item.displayAddress}}</view>
+              <view wx:if="{{item.stockTip}}" class="option-tip">{{item.stockTip}}</view>
+            </view>
+            <view class="option-check">{{selectedAddressId === item.id ? '✓' : ''}}</view>
+          </view>
+        </block>
+      </view>
+
+      <view wx:else class="modal-empty">
+        <view class="empty-title">地址库还没有可用地址</view>
+        <view class="empty-sub">新增地址后返回支付页选择即可</view>
+        <button class="pay-btn single" bindtap="onTapAddAddress">新增收货地址</button>
+      </view>
+    </view>
+  </view>
+</view>

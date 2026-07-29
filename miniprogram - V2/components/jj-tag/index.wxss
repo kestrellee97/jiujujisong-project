@@ -1,0 +1,29 @@
+/* JJTag — subtle (default, 浅底) | solid (深底反色) */
+.jj-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 36rpx;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* ====== tone × subtle (浅底，文字着色) ====== */
+.jj-tag--subtle.jj-tag--default { background: var(--tag-default-bg); color: var(--ink-3); }
+.jj-tag--subtle.jj-tag--brand   { background: var(--brand-50);   color: var(--brand); }
+.jj-tag--subtle.jj-tag--success { background: var(--success-bg); color: var(--success); }
+.jj-tag--subtle.jj-tag--warning { background: var(--warning-bg); color: var(--warning); }
+.jj-tag--subtle.jj-tag--error   { background: var(--error-bg);   color: var(--error); }
+.jj-tag--subtle.jj-tag--info    { background: var(--info-bg);    color: var(--info); }
+
+/* ====== tone × solid (深底，白字) ====== */
+.jj-tag--solid { color: var(--on-solid); }
+.jj-tag--solid.jj-tag--default { background: var(--ink-3); }
+.jj-tag--solid.jj-tag--brand   { background: var(--brand); }
+.jj-tag--solid.jj-tag--success { background: var(--success); }
+.jj-tag--solid.jj-tag--warning { background: var(--warning); }
+.jj-tag--solid.jj-tag--error   { background: var(--error); }
+.jj-tag--solid.jj-tag--info    { background: var(--info); }

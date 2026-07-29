@@ -1,0 +1,9 @@
+<view
+  class="jj-btn jj-btn--{{kind}} jj-btn--{{size}} {{full ? 'jj-btn--full' : ''}} {{disabled ? 'jj-btn--disabled' : ''}} {{loading ? 'jj-btn--loading' : ''}} custom-class"
+  hover-class="{{disabled || loading ? '' : 'jj-btn--hover'}}"
+  hover-stay-time="80"
+  bindtap="handleTap"
+>
+  <view wx:if="{{loading}}" class="jj-btn__spinner"/>
+  <slot/>
+</view>

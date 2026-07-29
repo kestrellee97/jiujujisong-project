@@ -1,0 +1,480 @@
+.page {
+  min-height: 100vh;
+  padding: 24rpx 24rpx 170rpx;
+}
+
+.top-notice,
+.address-card,
+.pay-card,
+.items-card,
+.method-card {
+  margin-bottom: 18rpx;
+}
+
+.top-notice {
+  border-radius: var(--r-md);
+}
+
+.payment-hero {
+  margin-bottom: 18rpx;
+  padding: 34rpx;
+  border-radius: var(--r-lg);
+  color: var(--on-solid);
+  background: linear-gradient(135deg, var(--ink-1) 0%, #321314 56%, var(--brand-700) 100%);
+  box-shadow: var(--shadow-3);
+}
+
+.hero-eyebrow {
+  color: #FF9D9F;
+  font-family: "SF Mono", "Menlo", monospace;
+  font-size: 20rpx;
+  font-weight: 800;
+  letter-spacing: 3rpx;
+}
+
+.hero-title {
+  margin-top: 10rpx;
+  font-size: 46rpx;
+  font-weight: 900;
+}
+
+.hero-sub {
+  margin-top: 10rpx;
+  color: #F2DADC;
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.pay-head,
+.section-head,
+.sku-row,
+.pay-method,
+.pay-bar {
+  display: flex;
+  align-items: center;
+}
+
+.pay-head,
+.section-head,
+.pay-bar {
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.section-title {
+  color: var(--ink-1);
+  font-size: var(--fs-17);
+  font-weight: 900;
+}
+
+.section-sub,
+.order-address,
+.method-sub,
+.sku-meta,
+.address-meta,
+.empty-sub {
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.text-btn {
+  min-width: 112rpx !important;
+  min-height: 56rpx !important;
+  padding: 0 20rpx !important;
+  border: 1rpx solid var(--line-2) !important;
+  border-radius: var(--r-pill) !important;
+  background: var(--surface-1) !important;
+  color: var(--ink-1) !important;
+  font-size: var(--fs-12) !important;
+  font-weight: 800 !important;
+}
+
+.text-btn::after {
+  border: none !important;
+}
+
+.address-row {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 18rpx;
+  padding: 18rpx;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.address-row.pending {
+  border: 1rpx dashed rgba(231, 22, 25, 0.32);
+  background: var(--brand-50);
+}
+
+.pin {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--on-solid);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-12);
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.address-main,
+.method-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.address-text {
+  color: var(--ink-1);
+  font-size: var(--fs-14);
+  font-weight: 900;
+  line-height: 1.45;
+}
+
+.address-meta {
+  margin-top: 6rpx;
+}
+
+.pay-amount {
+  margin-top: 8rpx;
+  color: var(--brand);
+  font-size: var(--fs-28);
+  font-weight: 900;
+}
+
+.pay-amount text {
+  font-size: var(--fs-14);
+}
+
+.order-id {
+  margin-top: 14rpx;
+  color: var(--ink-4);
+  font-size: var(--fs-11);
+}
+
+.fee-lines {
+  margin-top: 18rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid var(--line);
+}
+
+.fee-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 8rpx 0;
+  color: var(--ink-3);
+  font-size: var(--fs-13);
+}
+
+.fee-line text:last-child {
+  color: var(--ink-1);
+  font-weight: 900;
+}
+
+.fee-line .discount {
+  color: var(--brand);
+}
+
+.fee-line.total {
+  margin-top: 6rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid var(--line);
+  color: var(--ink-1);
+  font-weight: 900;
+}
+
+.order-address {
+  margin-top: 8rpx;
+}
+
+.sku-row {
+  gap: 16rpx;
+  padding: 18rpx 0;
+  border-top: 1rpx solid var(--line);
+}
+
+.sku-row:first-of-type {
+  border-top: 0;
+}
+
+.sku-image {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 14rpx;
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+
+.sku-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.sku-name,
+.method-title,
+.empty-title {
+  color: var(--ink-1);
+  font-size: var(--fs-14);
+  font-weight: 800;
+}
+
+.sku-price {
+  color: var(--ink-1);
+  font-size: var(--fs-15);
+  font-weight: 900;
+}
+
+.pay-method {
+  gap: 18rpx;
+  margin-top: 18rpx;
+  padding: 18rpx;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.wechat-icon {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: var(--success);
+  color: var(--on-solid);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-14);
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.method-check {
+  margin-left: auto;
+  color: var(--success);
+  font-size: var(--fs-20);
+  font-weight: 900;
+}
+
+.pay-bar {
+  position: fixed;
+  left: 24rpx;
+  right: 24rpx;
+  bottom: 36rpx;
+  z-index: 20;
+  padding: 18rpx 20rpx;
+  border-radius: var(--r-xl);
+  background: var(--ink-1);
+  box-shadow: var(--shadow-3);
+}
+
+.cancel-btn,
+.pay-btn {
+  min-height: var(--btn-height-md) !important;
+  padding: 0 var(--btn-px-md) !important;
+  border-radius: var(--r-pill) !important;
+  font-size: var(--fs-13) !important;
+}
+
+.cancel-btn {
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--on-solid) !important;
+}
+
+.pay-btn {
+  border-color: transparent !important;
+  color: var(--on-solid) !important;
+  background: linear-gradient(95deg, var(--brand) 0%, var(--brand-600) 100%) !important;
+  box-shadow: var(--shadow-brand) !important;
+}
+
+.pay-btn.single {
+  margin-top: 22rpx !important;
+}
+
+.empty-state {
+  padding: 80rpx 24rpx;
+  text-align: center;
+}
+
+.address-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.38);
+}
+
+.address-modal {
+  width: 100%;
+  max-height: 76vh;
+  box-sizing: border-box;
+  padding: 26rpx 24rpx calc(26rpx + env(safe-area-inset-bottom));
+  border-radius: 28rpx 28rpx 0 0;
+  background: var(--bg);
+  overflow-y: auto;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 18rpx;
+}
+
+.modal-title {
+  color: var(--ink-1);
+  font-size: var(--fs-18);
+  font-weight: 900;
+}
+
+.modal-sub {
+  margin-top: 6rpx;
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.modal-add-btn {
+  flex-shrink: 0 !important;
+  min-width: 136rpx !important;
+  min-height: 58rpx !important;
+  margin: 0 !important;
+  padding: 0 20rpx !important;
+  border: 1rpx solid rgba(231, 22, 25, 0.22) !important;
+  border-radius: var(--r-pill) !important;
+  background: var(--surface) !important;
+  color: var(--brand) !important;
+  font-size: var(--fs-12) !important;
+  font-weight: 900 !important;
+}
+
+.address-option {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-bottom: 14rpx;
+  padding: 20rpx;
+  border: 2rpx solid transparent;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.address-option.active {
+  border-color: rgba(231, 22, 25, 0.36);
+  background: var(--brand-50);
+}
+
+.address-option.disabled {
+  opacity: 0.58;
+}
+
+.option-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.option-user {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  color: var(--ink-1);
+  font-size: var(--fs-14);
+  font-weight: 900;
+}
+
+.default-badge {
+  padding: 4rpx 10rpx;
+  border-radius: var(--r-pill);
+  background: var(--brand);
+  color: var(--on-solid);
+  font-size: var(--fs-10);
+}
+
+.address-status {
+  padding: 4rpx 10rpx;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-10);
+  font-weight: 900;
+}
+
+.address-status.ok {
+  background: rgba(20, 184, 122, 0.12);
+  color: var(--success);
+}
+
+.address-status.warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.address-status.error {
+  background: rgba(231, 22, 25, 0.1);
+  color: var(--brand);
+}
+
+.option-address {
+  margin-top: 10rpx;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+  line-height: 1.5;
+}
+
+.option-tip {
+  margin-top: 8rpx;
+  color: var(--warning);
+  font-size: var(--fs-11);
+  font-weight: 800;
+}
+
+.option-check {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  border: 1rpx solid var(--line-2);
+  background: var(--surface-2);
+  color: var(--on-solid);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-16);
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.address-option.active .option-check {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+
+.modal-empty {
+  padding: 54rpx 20rpx;
+  text-align: center;
+}
+
+.modal-add-btn::after {
+  border: none !important;
+}
+
+.ellipsis,
+.ellipsis-2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ellipsis {
+  white-space: nowrap;
+}
+
+.ellipsis-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}

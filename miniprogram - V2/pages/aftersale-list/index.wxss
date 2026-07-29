@@ -1,0 +1,211 @@
+.page {
+  min-height: 100vh;
+  padding: 24rpx 24rpx 48rpx;
+}
+
+.top-notice,
+.filter-card,
+.ticket-card {
+  margin-bottom: 18rpx;
+}
+
+.top-notice {
+  border-radius: var(--r-md);
+}
+
+.console-hero {
+  margin-bottom: 18rpx;
+  padding: 34rpx;
+  border-radius: var(--r-lg);
+  background: linear-gradient(135deg, var(--ink-1) 0%, #3B0809 56%, var(--brand-600) 100%);
+  color: var(--on-solid);
+  box-shadow: var(--shadow-3);
+}
+
+.hero-eyebrow {
+  color: #FF9D9F;
+  font-family: "SF Mono", "Menlo", monospace;
+  font-size: 20rpx;
+  font-weight: 800;
+  letter-spacing: 3rpx;
+}
+
+.hero-title {
+  margin-top: 10rpx;
+  font-size: 44rpx;
+  font-weight: 900;
+}
+
+.hero-sub {
+  margin-top: 10rpx;
+  color: #F5DCDD;
+  font-size: var(--fs-12);
+}
+
+.hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 18rpx;
+}
+
+.section-head,
+.ticket-top,
+.refund-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.section-title {
+  color: var(--ink-1);
+  font-size: var(--fs-17);
+  font-weight: 900;
+}
+
+.section-sub {
+  margin-top: 6rpx;
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+}
+
+.input {
+  height: 78rpx;
+  margin: 16rpx 0;
+  padding: 0 22rpx;
+  border: 1rpx solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font-size: var(--fs-13);
+}
+
+.filter-grid,
+.ops-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 60rpx;
+  padding: 0 22rpx;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-12);
+  font-weight: 800;
+}
+
+.filter-pill.active {
+  background: var(--brand-50);
+  color: var(--brand);
+}
+
+.submit-btn {
+  width: auto !important;
+  margin-top: 16rpx !important;
+  border-color: transparent !important;
+  background: var(--brand) !important;
+  color: var(--on-solid) !important;
+}
+
+.ticket-id {
+  color: var(--ink-1);
+  font-size: var(--fs-13);
+  font-weight: 900;
+}
+
+.ticket-order {
+  margin-top: 4rpx;
+  color: var(--ink-4);
+  font-size: var(--fs-11);
+}
+
+.ticket-tags {
+  display: flex;
+  gap: 8rpx;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ticket-body {
+  margin-top: 18rpx;
+  padding: 18rpx;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.ticket-reason {
+  color: var(--ink-1);
+  font-size: var(--fs-14);
+  font-weight: 800;
+}
+
+.ticket-line {
+  margin-top: 8rpx;
+  color: var(--ink-3);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.refund-box {
+  margin-top: 14rpx;
+  padding: 14rpx 16rpx;
+  border-radius: var(--r-sm);
+  background: var(--warning-bg);
+}
+
+.refund-label {
+  color: var(--warning);
+  font-size: var(--fs-12);
+  font-weight: 800;
+}
+
+.ops-actions {
+  margin-top: 14rpx;
+}
+
+.small-btn {
+  min-height: var(--btn-height-sm) !important;
+  padding: 0 var(--btn-px-sm) !important;
+  border-color: var(--line-2) !important;
+  background: var(--surface) !important;
+  color: var(--ink-1) !important;
+  font-size: var(--fs-12) !important;
+}
+
+.small-btn.primary {
+  border-color: transparent !important;
+  background: var(--brand) !important;
+  color: var(--on-solid) !important;
+}
+
+.small-btn.danger {
+  color: var(--error) !important;
+  border-color: var(--error) !important;
+}
+
+.empty-card {
+  padding: 82rpx 24rpx;
+  text-align: center;
+}
+
+.empty-rabbit {
+  width: 180rpx;
+  height: 180rpx;
+}
+
+.empty-title {
+  color: var(--ink-1);
+  font-size: var(--fs-17);
+  font-weight: 900;
+}
+
+.empty-sub {
+  margin-top: 8rpx;
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+}

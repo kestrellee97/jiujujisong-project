@@ -1,0 +1,107 @@
+<view class="page detail-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <view wx:if="{{order}}" class="detail-hero">
+    <view class="hero-top">
+      <view>
+        <view class="hero-eyebrow">ORDER DETAIL</view>
+        <view class="hero-title">{{orderStatusText}}</view>
+      </view>
+      <jj-tag tone="{{orderStatusTone}}" subtle="{{false}}">{{orderStatusText}}</jj-tag>
+    </view>
+    <view class="hero-order num">#{{order.orderId}}</view>
+    <view class="hero-amount num">¥{{order.summary.totalAmount}}</view>
+    <view class="hero-address ellipsis-2">{{order.selectedAddressText}}</view>
+  </view>
+
+  <jj-card wx:if="{{order}}" custom-class="timeline-card">
+    <view class="section-head">
+      <view>
+        <view class="section-title">订单轨迹</view>
+        <view class="section-sub">实时同步订单状态更新</view>
+      </view>
+      <jj-tag tone="brand">LIVE</jj-tag>
+    </view>
+    <jj-timeline items="{{timeline}}" />
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="action-card">
+    <view class="section-title">订单服务</view>
+    <view class="action-grid">
+      <button wx:if="{{canPayOrder}}" class="pill-btn primary" loading="{{loading}}" bindtap="onTapPay">立即支付</button>
+      <button wx:if="{{canCancelOrder}}" class="pill-btn danger" loading="{{loading}}" bindtap="onTapCancelOrder">取消订单</button>
+      <button wx:if="{{canConfirmReceipt}}" class="pill-btn primary" loading="{{receiptSubmitting}}" bindtap="onTapOpenReceiptModal">确认收货</button>
+      <button wx:if="{{canAfterSale}}" class="pill-btn primary" bindtap="onTapOpenAfterSale">申请售后</button>
+      <button wx:if="{{canReviewOrder}}" class="pill-btn primary" bindtap="onTapReviewOrder">评价订单</button>
+      <button class="pill-btn" bindtap="onTapCustomerService">联系客服</button>
+    </view>
+    <view wx:if="{{order.status === 'FULFILLING'}}" class="action-tip">配送中取消订单将自动按未收货退款提交售后申请</view>
+    <view wx:if="{{!canAfterSale}}" class="action-tip">售后功能仅对已经付款的订单生效</view>
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="info-card">
+    <view class="section-title">履约信息</view>
+    <view class="info-grid">
+      <view class="info-box">
+        <view class="info-label">派单状态</view>
+        <view class="info-value">{{order.dispatchStatusText}}</view>
+      </view>
+      <view class="info-box">
+        <view class="info-label">配送状态</view>
+        <view class="info-value">{{order.deliveryStatusText}}</view>
+      </view>
+      <view class="info-box">
+        <view class="info-label">支付状态</view>
+        <view class="info-value">{{order.paymentStatusText}}</view>
+      </view>
+      <view class="info-box">
+        <view class="info-label">预计送达</view>
+        <view class="info-value">{{order.expectedDeliveryMinutes || 45}} 分钟</view>
+      </view>
+    </view>
+    <view class="info-note">订单将按预计时效安排配送</view>
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="items-card">
+    <view class="section-head">
+      <view>
+        <view class="section-title">商品明细</view>
+        <view class="section-sub">共 {{order.items.length}} 件商品</view>
+      </view>
+    </view>
+    <block wx:for="{{order.items}}" wx:key="skuId">
+      <view class="sku-row">
+        <image wx:if="{{item.mainImage || item.image || item.coverImage}}" class="sku-image" src="{{item.mainImage || item.image || item.coverImage}}" mode="aspectFill" />
+        <jj-bottle wx:else category="酒" tone="amber" size="{{76}}" />
+        <view class="sku-main">
+          <view class="sku-name ellipsis">{{item.name}}</view>
+          <view class="sku-meta num">x{{item.qty}}</view>
+        </view>
+        <view class="sku-price num">¥{{item.lineAmount}}</view>
+      </view>
+    </block>
+  </jj-card>
+
+  <view wx:if="{{receiptModalVisible}}" class="modal-mask" catchtap="onTapCloseReceiptModal">
+    <view class="receipt-modal" catchtap="noop">
+      <view class="modal-title">确认收货</view>
+      <view class="modal-sub">请确认以下商品已经收到</view>
+      <scroll-view class="receipt-list" scroll-y="true">
+        <block wx:for="{{receiptPreviewItems}}" wx:key="skuId">
+          <view class="receipt-row">
+            <image wx:if="{{item.image}}" class="receipt-image" src="{{item.image}}" mode="aspectFill" />
+            <view wx:else class="receipt-image placeholder">酒</view>
+            <view class="receipt-main">
+              <view class="receipt-name ellipsis">{{item.name}}</view>
+              <view class="receipt-qty num">x{{item.qty}}</view>
+            </view>
+          </view>
+        </block>
+      </scroll-view>
+      <view class="modal-actions">
+        <button class="modal-btn" loading="{{receiptSubmitting}}" bindtap="onTapCloseReceiptModal">取消</button>
+        <button class="modal-btn primary" loading="{{receiptSubmitting}}" bindtap="onTapConfirmReceipt">确认收货</button>
+      </view>
+    </view>
+  </view>
+</view>

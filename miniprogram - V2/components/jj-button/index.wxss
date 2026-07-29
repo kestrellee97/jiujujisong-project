@@ -1,0 +1,66 @@
+/* JJButton — 6 kinds × 3 sizes */
+.jj-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: var(--sp-2) !important;
+  font-family: -apple-system, "PingFang SC", sans-serif !important;
+  font-weight: 500 !important;
+  border-radius: var(--r-md) !important;
+  box-sizing: border-box !important;
+  transition: filter 0.15s, opacity 0.15s, transform 0.1s !important;
+  min-height: var(--hit-area) !important;
+  width: auto !important;
+  white-space: nowrap !important;
+}
+
+.jj-btn--full { width: 100% !important;}
+.jj-btn--hover { filter: brightness(0.94); transform: scale(0.985) !important;}
+.jj-btn--disabled { opacity: 0.5 !important;}
+.jj-btn--loading { pointer-events: none !important;}
+
+/* ====== Sizes ====== */
+.jj-btn--sm { min-height: var(--btn-height-sm); padding: 0 var(--btn-px-sm); font-size: var(--fs-12); border-radius: var(--r-pill) !important;}
+.jj-btn--md { min-height: var(--btn-height-md); padding: 0 var(--btn-px-md); font-size: var(--fs-14) !important;}
+.jj-btn--lg { min-height: var(--btn-height-lg); padding: 0 var(--btn-px-lg); font-size: var(--fs-15) !important;}
+
+/* ====== Kinds ====== */
+.jj-btn--primary {
+  background: linear-gradient(95deg, var(--brand) 0%, var(--brand-600) 100%) !important;
+  color: var(--on-solid) !important;
+  box-shadow: var(--shadow-brand) !important;
+}
+.jj-btn--secondary {
+  background: var(--surface) !important;
+  color: var(--ink-1) !important;
+  border: 1rpx solid var(--line-2) !important;
+}
+.jj-btn--ghost {
+  background: transparent !important;
+  color: var(--brand) !important;
+}
+.jj-btn--danger {
+  background: var(--error) !important;
+  color: var(--on-solid) !important;
+}
+.jj-btn--danger-ghost {
+  background: transparent !important;
+  color: var(--error) !important;
+  border: 1rpx solid var(--error) !important;
+}
+.jj-btn--success {
+  background: var(--success) !important;
+  color: var(--on-solid) !important;
+}
+
+/* ====== Spinner ====== */
+.jj-btn__spinner {
+  width: 24rpx; height: 24rpx !important;
+  border: 3rpx solid var(--spinner-track-on-solid) !important;
+  border-top-color: currentColor !important;
+  border-radius: 50% !important;
+  animation: jj-btn-spin 0.8s linear infinite !important;
+}
+@keyframes jj-btn-spin {
+  to { transform: rotate(360deg); }
+}

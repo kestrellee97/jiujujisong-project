@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "行业资质",
+  "usingComponents": {
+    "jj-notice": "/components/jj-notice/index"
+  }
+}

@@ -1,0 +1,56 @@
+<view class="page success-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <view class="success-card">
+    <view class="success-icon">✓</view>
+    <view class="success-title">售后申请已提交</view>
+    <view class="success-sub">我们已记录你的售后申请，后续处理节点会在售后进度中同步</view>
+  </view>
+
+  <jj-card custom-class="ticket-card">
+    <view class="section-title">当前进度</view>
+    <view class="progress-row done">
+      <view class="dot"></view>
+      <view>
+        <view class="progress-title">提交申请</view>
+        <view class="progress-desc">售后单已创建，等待平台审核</view>
+      </view>
+    </view>
+    <view class="progress-row current">
+      <view class="dot"></view>
+      <view>
+        <view class="progress-title">平台审核</view>
+        <view class="progress-desc">客服会核对订单、售后类型、商品数量和退款金额</view>
+      </view>
+    </view>
+  </jj-card>
+
+  <jj-card wx:if="{{ticket}}" custom-class="ticket-card">
+    <view class="section-title">售后单信息</view>
+    <view class="info-row">
+      <view class="label">售后单号</view>
+      <view class="value num">{{ticket.afterSaleId}}</view>
+    </view>
+    <view class="info-row">
+      <view class="label">订单号</view>
+      <view class="value num">{{ticket.orderId}}</view>
+    </view>
+    <view class="info-row">
+      <view class="label">状态</view>
+      <view class="value">{{ticket.statusText}}</view>
+    </view>
+    <view class="info-row">
+      <view class="label">申请数量</view>
+      <view class="value num">{{ticket.itemCount}}</view>
+    </view>
+    <view class="info-row">
+      <view class="label">申请退款</view>
+      <view class="value num">¥{{ticket.requestedAmountText}}</view>
+    </view>
+  </jj-card>
+
+  <view class="bottom-actions">
+    <button class="outline-btn" bindtap="onTapOrderList">返回订单</button>
+    <button class="primary-btn" loading="{{loading}}" bindtap="onTapProgress">查看完整进度</button>
+  </view>
+</view>

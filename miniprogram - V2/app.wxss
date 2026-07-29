@@ -1,0 +1,46 @@
+@import "/styles/jjjs-tokens.wxss";
+
+page {
+  background:
+    radial-gradient(140% 80% at 0% -10%, rgba(231, 22, 25, 0.08) 0%, transparent 48%),
+    radial-gradient(120% 70% at 100% -20%, rgba(200, 162, 75, 0.08) 0%, transparent 55%),
+    var(--bg);
+  color: var(--ink-1);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+}
+
+button {
+  width: auto !important;
+  min-width: 0 !important;
+  min-height: var(--btn-height-md) !important;
+  margin: 0 !important;
+  padding: 0 var(--btn-px-md) !important;
+  border-radius: var(--r-pill) !important;
+  border: 1rpx solid var(--line-2) !important;
+  background: var(--surface) !important;
+  color: var(--ink-1) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  font-weight: 800 !important;
+  font-size: var(--fs-14) !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  justify-self: start !important;
+}
+
+button::after {
+  border: none !important;
+}
+
+button[type="primary"] {
+  border-color: transparent !important;
+  color: var(--on-solid) !important;
+  background: linear-gradient(95deg, var(--brand) 0%, var(--brand-600) 100%) !important;
+  box-shadow: var(--shadow-brand) !important;
+}
+
+button[disabled] {
+  opacity: 0.55 !important;
+}

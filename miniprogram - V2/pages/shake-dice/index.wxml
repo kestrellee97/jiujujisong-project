@@ -1,0 +1,56 @@
+<view class="dice-page">
+  <view class="dice-header">
+    <view class="dice-title">酒局骰子</view>
+    <view class="dice-subtitle">摇一摇手机，或者点击下方按钮开局</view>
+  </view>
+
+  <view class="dice-selector">
+    <view class="selector-label">骰子数量</view>
+    <view class="selector-buttons">
+      <view
+        class="num-btn {{diceCount === num ? 'active' : ''}}"
+        wx:for="{{[1,2,3,4,5,6]}}"
+        wx:for-item="num"
+        wx:key="num"
+        data-count="{{num}}"
+        bindtap="selectDiceCount"
+      >
+        {{num}}
+      </view>
+    </view>
+  </view>
+
+  <view class="dice-stage">
+    <view
+      class="dice-wrapper {{isShaking ? 'shaking' : ''}}"
+      wx:for="{{diceList}}"
+      wx:for-item="dice"
+      wx:for-index="index"
+      wx:key="id"
+      style="animation-delay: {{index * 0.08}}s;"
+    >
+      <view class="dice-3d {{dice.isRolling ? 'rolling' : ''}}" style="transform: rotateX({{dice.rotateX}}deg) rotateY({{dice.rotateY}}deg);">
+        <view class="face face-1"><view class="dot center"></view></view>
+        <view class="face face-2"><view class="dot left-top"></view><view class="dot right-bottom"></view></view>
+        <view class="face face-3"><view class="dot left-top"></view><view class="dot center"></view><view class="dot right-bottom"></view></view>
+        <view class="face face-4"><view class="dot left-top"></view><view class="dot right-top"></view><view class="dot left-bottom"></view><view class="dot right-bottom"></view></view>
+        <view class="face face-5"><view class="dot left-top"></view><view class="dot right-top"></view><view class="dot center"></view><view class="dot left-bottom"></view><view class="dot right-bottom"></view></view>
+        <view class="face face-6"><view class="dot left-top"></view><view class="dot right-top"></view><view class="dot left-mid"></view><view class="dot right-mid"></view><view class="dot left-bottom"></view><view class="dot right-bottom"></view></view>
+      </view>
+    </view>
+  </view>
+
+  <view class="result-card" wx:if="{{showResult && !isShaking}}">
+    <view class="result-label">本局点数</view>
+    <view class="result-total">{{totalValue}}</view>
+    <view class="result-detail">{{diceText}}</view>
+  </view>
+
+  <view class="action-area">
+    <button class="shake-btn {{isShaking ? 'shaking-btn' : ''}}" bindtap="startShake">
+      <text wx:if="{{!isShaking}}">摇骰子</text>
+      <text wx:else>摇动中...</text>
+    </button>
+    <view class="hint">也可以直接摇晃手机触发</view>
+  </view>
+</view>

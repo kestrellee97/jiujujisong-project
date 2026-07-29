@@ -1,0 +1,166 @@
+<view class="page menu-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+  <jj-notice wx:if="{{switchTip}}" tone="info" custom-class="top-notice">{{switchTip}}</jj-notice>
+
+  <jj-card wx:if="{{!userSession || !userSession.authorized}}" custom-class="auth-card">
+    <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+      <image class="auth-avatar" src="{{userSession.avatarUrl || '/assets/rabbit-mascot.png'}}" mode="aspectFill" />
+    </button>
+    <view class="auth-title">欢迎来到酒局急送</view>
+    <view class="auth-sub">授权头像昵称后即可浏览商品，提交订单时再根据收货地址匹配店铺</view>
+    <input class="nickname-input" type="nickname" placeholder="填写微信昵称" value="{{userSession.nickName}}" bindinput="onInputNickName" />
+    <button class="primary-btn" loading="{{authLoading}}" bindtap="onTapAuthorizeUser">授权并开始点单</button>
+  </jj-card>
+
+  <block wx:else>
+    <view class="menu-hero">
+      <image class="ice-bg-image" src="/assets/jiuxiaoer-ice-top.jpg" mode="widthFix" />
+      <view class="hero-row">
+        <view class="back-dot" bindtap="onTapOpenMemberCenter">‹</view>
+        <view class="search-wrap">
+          <text class="search-icon">⌕</text>
+          <input
+            class="search-input"
+            placeholder="搜索商品"
+            value="{{searchKeyword}}"
+            confirm-type="search"
+            bindinput="onInputSearchKeyword"
+            bindconfirm="onTapSearch"
+          />
+          <text wx:if="{{searchKeyword}}" class="search-clear" bindtap="onTapClearSearch">×</text>
+          <button class="search-btn" bindtap="onTapSearch">搜索</button>
+        </view>
+      </view>
+
+      <scroll-view class="top-category" scroll-x="true" show-scrollbar="{{false}}">
+        <block wx:for="{{categoryOptions}}" wx:key="*this">
+          <view
+            class="top-category-item {{activeCategory === item ? 'active' : ''}}"
+            data-category="{{item}}"
+            bindtap="onTapCategory"
+          >
+            <view class="category-bottle">{{item === '全部' ? '全' : item}}</view>
+            <view>{{item}}</view>
+          </view>
+        </block>
+      </scroll-view>
+    </view>
+
+    <view class="menu-board">
+      <scroll-view class="side-nav" scroll-y="true" show-scrollbar="{{false}}">
+        <block wx:for="{{categoryOptions}}" wx:key="*this">
+          <view
+            class="side-item {{activeCategory === item ? 'active' : ''}}"
+            data-category="{{item}}"
+            bindtap="onTapCategory"
+          >
+            {{item}}
+          </view>
+        </block>
+      </scroll-view>
+
+      <scroll-view class="goods-list" scroll-y="true" show-scrollbar="{{false}}">
+        <view class="promo-card">
+          <view class="promo-title">全城酒水 即时可选</view>
+          <view class="promo-sub">展示全量商品，下单后按收货地址匹配店铺库存</view>
+        </view>
+
+        <view class="list-head">
+          <view class="list-title">{{activeCategory}}</view>
+          <view class="sort-text">综合排序</view>
+        </view>
+
+        <block wx:if="{{products.length > 0}}">
+          <block wx:for="{{products}}" wx:key="skuId">
+            <view class="goods-card" data-sku-id="{{item.skuId}}" bindtap="onTapOpenProduct">
+              <view class="goods-cover-wrap">
+                <image wx:if="{{item.displayImage || item.homeImage || item.homeDisplayImage || item.image || item.coverImage || item.mainImage}}" class="goods-image" src="{{item.displayImage || item.homeImage || item.homeDisplayImage || item.image || item.coverImage || item.mainImage}}" mode="aspectFit" />
+                <jj-bottle wx:else category="{{item.categoryText || '酒'}}" tone="{{item.bottleTone}}" size="{{150}}" />
+                <view wx:if="{{item.isFlashSale}}" class="ice-tag">秒杀</view>
+              </view>
+              <view class="goods-main">
+                <view class="goods-name ellipsis-2">{{item.name}}</view>
+                <view class="goods-meta">{{item.spec || item.abv || '全城共享商品'}}</view>
+                <view class="goods-tags">
+                  <text wx:if="{{item.isFlashSale}}">限时价</text>
+                  <text>{{item.stockText}}</text>
+                </view>
+                <view class="goods-foot">
+                  <view class="price-wrap">
+                    <view class="price num"><text>¥</text>{{item.price}}</view>
+                    <view wx:if="{{item.originalPriceText}}" class="origin-price num">¥{{item.originalPriceText}}</view>
+                  </view>
+                  <view class="qty-bar">
+                    <view class="qty-btn" data-sku-id="{{item.skuId}}" catchtap="onTapMinusQty">-</view>
+                    <view class="qty-num">{{cartQtyBySku[item.skuId] || 0}}</view>
+                    <view
+                      class="qty-btn add"
+                      data-sku-id="{{item.skuId}}"
+                      data-stock="{{item.availableStock}}"
+                      data-disabled="{{item.disabled}}"
+                      catchtap="onTapPlusQty"
+                    >+</view>
+                  </view>
+                </view>
+                <view class="rank-line">{{item.categoryText}} 人气商品</view>
+              </view>
+            </view>
+          </block>
+        </block>
+
+        <view wx:else class="empty-state">
+          <image class="empty-rabbit" src="/assets/rabbit-mascot.png" mode="aspectFit" />
+          <view class="empty-title">{{allProducts.length > 0 ? '没有找到相关商品' : '暂时没有可展示商品'}}</view>
+          <view class="empty-sub">{{allProducts.length > 0 ? '换个关键词或分类试试' : '稍后再来看看，或联系管理员补充商品'}}</view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <view class="cart-bar {{cartSummary.selectedCount > 0 ? 'active' : ''}}">
+      <view class="service-cell" bindtap="onTapCartCustomerService">客服</view>
+      <view class="cart-summary" bindtap="onTapOpenCartSheet">
+        <view class="cart-box">{{cartSummary.selectedCount || 0}}</view>
+        <view>
+          <view class="cart-title">
+            <block wx:if="{{cartSummary.selectedCount > 0}}">已选 {{cartSummary.selectedCount}} 件</block>
+            <block wx:else>未选购商品</block>
+          </view>
+          <view class="cart-sub">下单后在支付页选择收货地址</view>
+        </view>
+      </view>
+      <button class="checkout-btn" loading="{{loading}}" disabled="{{cartSummary.selectedCount <= 0}}" bindtap="onTapSubmitOrder">
+        <block wx:if="{{cartSummary.selectedCount > 0}}">¥{{cartSummary.goodsAmount}} 去结算</block>
+        <block wx:else>请选择商品</block>
+      </button>
+    </view>
+
+    <view wx:if="{{cartSheetVisible}}" class="cart-sheet-mask" bindtap="onTapCloseCartSheet">
+      <view class="cart-sheet" catchtap="noop">
+        <view class="sheet-handle"></view>
+        <view class="sheet-head">
+          <view>
+            <view class="sheet-title">已选商品</view>
+            <view class="sheet-sub">共 {{cartSummary.selectedCount}} 件 · 小计 ¥{{cartSummary.goodsAmount}}</view>
+          </view>
+          <view class="sheet-close" bindtap="onTapCloseCartSheet">×</view>
+        </view>
+        <scroll-view class="sheet-list" scroll-y="true" show-scrollbar="{{false}}">
+          <block wx:for="{{cartItems}}" wx:key="skuId">
+            <view class="sheet-item">
+              <jj-bottle category="{{item.categoryText || '酒'}}" tone="{{item.bottleTone}}" size="{{92}}" />
+              <view class="sheet-item-main">
+                <view class="sheet-item-name ellipsis">{{item.name}}</view>
+                <view class="sheet-price num">¥{{item.price}}<text wx:if="{{item.originalPriceText}}">¥{{item.originalPriceText}}</text></view>
+              </view>
+              <view class="qty-bar sheet-qty">
+                <view class="qty-btn" data-sku-id="{{item.skuId}}" catchtap="onTapMinusQty">-</view>
+                <view class="qty-num num">{{item.qty}}</view>
+                <view class="qty-btn add" data-sku-id="{{item.skuId}}" data-stock="{{item.availableStock}}" data-disabled="{{item.disabled}}" catchtap="onTapPlusQty">+</view>
+              </view>
+            </view>
+          </block>
+        </scroll-view>
+      </view>
+    </view>
+  </block>
+</view>
