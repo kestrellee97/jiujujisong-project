@@ -2,7 +2,6 @@
   <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
 
   <view class="member-hero">
-    <image class="ice-bg-image" src="/assets/jiuxiaoer-ice-top.jpg" mode="aspectFill" />
     <view class="user-head">
       <view class="avatar-shell">
         <image class="user-avatar" src="{{userSession.avatarUrl || '/assets/rabbit-mascot.png'}}" mode="aspectFill" />

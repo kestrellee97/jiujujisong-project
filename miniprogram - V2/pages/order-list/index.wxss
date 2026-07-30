@@ -8,24 +8,13 @@
 
 .order-top {
   position: relative;
-  overflow: hidden;
   margin: 0 -24rpx;
   padding: 92rpx 24rpx 28rpx;
-  background: #93d7ff;
-}
-
-.ice-bg-image {
-  position: absolute;
-  left: 0;
-  top: -18rpx;
-  z-index: 0;
-  width: 100%;
-  pointer-events: none;
+  background: #f5f5f5;
 }
 
 .order-top > view {
   position: relative;
-  z-index: 1;
 }
 
 .search-bar {

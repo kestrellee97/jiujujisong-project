@@ -12,7 +12,25 @@ import { saveUserSession } from "../../utils/user-session";
 const MUNICIPALITIES = ["北京市", "天津市", "上海市", "重庆市"];
 
 function formatPayAmount(order) {
-  return Number(order?.summary?.totalAmount || 0).toFixed(2);
+  const cents = Number(order?.payable_amount_cents ?? order?.payableAmountCents ?? order?.amount?.payable_amount_cents ?? 0);
+  if (Number.isFinite(cents) && cents > 0) {
+    return (cents / 100).toFixed(2);
+  }
+  const summary = order?.summary || {};
+  const goodsAmount = Number(summary.goodsAmount || calcItemsAmount(order));
+  const deliveryFee = Number(summary.deliveryFee || 0);
+  const couponDiscount = Number(summary.couponDiscountAmount || summary.coupon?.discountAmount || 0);
+  const activityDiscount = Number(summary.activityDiscountAmount || summary.marketingDiscountAmount || 0);
+  const computedAmount = goodsAmount + deliveryFee - couponDiscount - activityDiscount;
+  const candidates = [
+    Number(summary.payableAmount),
+    Number(summary.totalAmount),
+    Number(order?.payable_amount),
+    Number(order?.payableAmount),
+    computedAmount
+  ];
+  const valid = candidates.find((item) => Number.isFinite(item) && item > 0);
+  return Number(valid || 0).toFixed(2);
 }
 
 function formatEta(order) {
@@ -29,6 +47,47 @@ function formatMoney(value) {
 
 function calcItemsAmount(order) {
   return (order?.items || []).reduce((sum, item) => sum + Number(item.lineAmount || item.linePayableAmount || 0), 0);
+}
+
+function pickImageUrl(...values) {
+  for (const value of values) {
+    if (Array.isArray(value)) {
+      const matched = value.find((item) => typeof item === "string" && item.trim());
+      if (matched) return matched.trim();
+      continue;
+    }
+    if (value && typeof value === "object") {
+      const url = value.url || value.imageUrl || value.image_url || value.src;
+      if (typeof url === "string" && url.trim()) return url.trim();
+      continue;
+    }
+    if (typeof value === "string") {
+      const url = value.trim();
+      if (url && url !== "[]" && url !== "[object Object]") return url;
+    }
+  }
+  return "";
+}
+
+function normalizeOrderImages(order = null) {
+  if (!order) return null;
+  return {
+    ...order,
+    items: (Array.isArray(order.items) ? order.items : []).map((item) => ({
+      ...item,
+      displayImage: pickImageUrl(
+        item.displayImage,
+        item.main_image_url,
+        item.mainImageUrl,
+        item.main_images,
+        item.mainImages,
+        item.mainImage,
+        item.image,
+        item.coverImage,
+        item.images
+      )
+    }))
+  };
 }
 
 function buildFeeLines(order) {
@@ -137,9 +196,9 @@ async function waitPaymentSuccess(orderId, retries = 5) {
   await new Promise((resolve) => setTimeout(resolve, 5000));
   for (let index = 0; index < retries; index += 1) {
     const res = await getOrderPaymentStatus(orderId).catch(() => null);
-    const paymentStatus = String(res?.paymentStatus || "").toUpperCase();
-    const orderStatus = String(res?.orderStatus || "").toUpperCase();
-    if (paymentStatus === "SUCCESS" || ["PAID", "FULFILLING", "COMPLETED"].includes(orderStatus)) {
+    const paymentStatus = String(res?.paymentStatus || res?.payment_status || "").toUpperCase();
+    const orderStatus = String(res?.orderStatus || res?.order_status || "").toUpperCase();
+    if (res?.paid || paymentStatus === "SUCCESS" || ["PAID", "FULFILLING", "COMPLETED"].includes(orderStatus)) {
       return true;
     }
     await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -193,7 +252,7 @@ Page({
             .catch(() => ({ options: [] }))
         )
       ]);
-      const order = orderRes.order || null;
+      const order = normalizeOrderImages(orderRes.order || null);
       const addressRows = Array.isArray(addressRes?.options) ? addressRes.options : addressRes?.addresses;
       const addresses = Array.isArray(addressRows) ? addressRows.map(normalizeAddress) : [];
       const selectedAddress = findMatchedAddress(order, addresses);

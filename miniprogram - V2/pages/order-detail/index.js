@@ -166,12 +166,32 @@ function canReviewOrder(order) {
   return String(order?.status || "").toUpperCase() === "COMPLETED";
 }
 
+function pickImageUrl(...values) {
+  for (const value of values) {
+    if (Array.isArray(value)) {
+      const matched = value.find((item) => typeof item === "string" && item.trim());
+      if (matched) return matched.trim();
+      continue;
+    }
+    if (value && typeof value === "object") {
+      const url = value.url || value.imageUrl || value.image_url || value.src;
+      if (typeof url === "string" && url.trim()) return url.trim();
+      continue;
+    }
+    if (typeof value === "string") {
+      const url = value.trim();
+      if (url && url !== "[]" && url !== "[object Object]") return url;
+    }
+  }
+  return "";
+}
+
 function buildReceiptPreviewItems(order = {}) {
   return (Array.isArray(order.items) ? order.items : []).map((item) => ({
-    skuId: item.skuId,
+    skuId: item.skuId || item.sku_id,
     name: item.name || "商品",
     qty: Number(item.qty || item.quantity || 0),
-    image: item.mainImage || item.image || item.coverImage || ""
+    image: pickImageUrl(item.main_image_url, item.mainImageUrl, item.main_images, item.mainImages, item.mainImage, item.image, item.coverImage, item.images)
   }));
 }
 
@@ -193,11 +213,19 @@ function normalizeOrder(order = null) {
   const meta = resolveStatusMeta(order.status);
   const normalizedOrder = {
     ...order,
-    items: Array.isArray(order.items) ? order.items : [],
+    orderId: order.orderId || order.order_id || "",
+    order_id: order.order_id || order.orderId || "",
+    items: (Array.isArray(order.items) ? order.items : []).map((item) => ({
+      ...item,
+      image: pickImageUrl(item.main_image_url, item.mainImageUrl, item.main_images, item.mainImages, item.mainImage, item.image, item.coverImage, item.images)
+    })),
     summary: order.summary || { totalAmount: 0 },
-    paymentStatusText: resolvePaymentStatusText(order.paymentStatus),
-    dispatchStatusText: resolveDispatchStatusText(order.dispatchStatus),
-    deliveryStatusText: resolveDeliveryStatusText(order.deliveryStatus)
+    paymentStatus: order.paymentStatus || order.payment_status || "",
+    deliveryStatus: order.deliveryStatus || order.delivery_status || "",
+    dispatchStatus: order.dispatchStatus || order.dispatch_status || "",
+    paymentStatusText: order.paymentStatusLabel || order.payment_status_label || resolvePaymentStatusText(order.paymentStatus || order.payment_status),
+    dispatchStatusText: order.dispatchStatusLabel || order.dispatch_status_label || resolveDispatchStatusText(order.dispatchStatus || order.dispatch_status),
+    deliveryStatusText: order.deliveryStatusLabel || order.delivery_status_label || resolveDeliveryStatusText(order.deliveryStatus || order.delivery_status)
   };
   return {
     order: normalizedOrder,

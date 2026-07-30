@@ -78,8 +78,8 @@ function guessCity(order = {}) {
 
 function canConfirmReceipt(order = {}) {
   const status = String(order.status || "").toUpperCase();
-  const paymentStatus = String(order.paymentStatus || "").toUpperCase();
-  const deliveryStatus = String(order.deliveryStatus || "").toUpperCase();
+  const paymentStatus = String(order.paymentStatus || order.payment_status || "").toUpperCase();
+  const deliveryStatus = String(order.deliveryStatus || order.delivery_status || "").toUpperCase();
   if (["PENDING_PAYMENT", "COMPLETED", "CANCELLED"].includes(status)) return false;
   return paymentStatus === "SUCCESS" || ["PAID", "FULFILLING"].includes(status) || ["DELIVERING", "DELIVERED"].includes(deliveryStatus);
 }
@@ -87,20 +87,25 @@ function canConfirmReceipt(order = {}) {
 function normalizeOrders(orders = [], ticketMap = {}, expandedMap = {}) {
   return orders.map((order) => {
     const meta = resolveStatusMeta(order?.status);
+    const orderId = String(order.orderId || order.order_id || "");
     const items = Array.isArray(order.items) ? order.items : [];
     const firstItem = items[0] || {};
-    const tickets = ticketMap[String(order.orderId || "")] || [];
+    const tickets = ticketMap[orderId] || [];
     const latestTicket = tickets[0] || null;
     const afterSaleStatus = latestTicket ? resolveAfterSaleStatus(latestTicket) : null;
     const itemCount = items.reduce((sum, item) => sum + Number(item.qty || item.quantity || 0), 0);
-    const expanded = Boolean(expandedMap[order.orderId]);
+    const expanded = Boolean(expandedMap[orderId]);
     return {
       ...order,
+      orderId,
+      order_id: orderId,
+      paymentStatus: order.paymentStatus || order.payment_status || "",
+      deliveryStatus: order.deliveryStatus || order.delivery_status || "",
       items,
       firstItem,
       visibleItems: expanded ? items : items.slice(0, 1),
       summary: order.summary || { totalAmount: 0 },
-      statusText: meta.text,
+      statusText: order.statusLabel || order.status_label || meta.text,
       statusTone: meta.tone,
       progressText: latestTicket ? afterSaleStatus.progress : meta.progress,
       hasAfterSale: tickets.length > 0,
@@ -112,12 +117,12 @@ function normalizeOrders(orders = [], ticketMap = {}, expandedMap = {}) {
       expanded,
       canExpand: items.length > 1,
       canConfirmReceipt: canConfirmReceipt(order),
-      firstItemImage: firstItem.mainImage || firstItem.image || firstItem.coverImage || "",
+      firstItemImage: firstItem.main_image_url || firstItem.mainImage || firstItem.image || firstItem.coverImage || "",
       cityText: guessCity(order),
-      createdAtText: formatOrderTime(order.createdAt),
-      totalAmountText: Number(order?.summary?.totalAmount || 0).toFixed(2),
+      createdAtText: formatOrderTime(order.createdAt || order.created_at),
+      totalAmountText: Number(order?.payable_amount != null ? order.payable_amount : (order?.summary?.totalAmount || 0)).toFixed(2),
       firstLineAmountText: Number(firstItem.lineAmount || firstItem.linePayableAmount || firstItem.price || 0).toFixed(2),
-      searchText: `${order.orderId || ""} ${items.map((item) => item.name || "").join(" ")}`.trim().toLowerCase()
+      searchText: `${orderId} ${items.map((item) => item.name || "").join(" ")}`.trim().toLowerCase()
     };
   });
 }
@@ -149,7 +154,7 @@ function buildRefundItems(order = {}) {
       const lineAmount = Number(item.lineAmount || item.linePayableAmount || 0);
       const unitPrice = qty > 0 ? Number((lineAmount / qty).toFixed(2)) : Number(item.price || item.unitPrice || 0);
       return {
-        skuId: item.skuId,
+        skuId: item.skuId || item.sku_id,
         name: item.name,
         qty,
         unitPrice,

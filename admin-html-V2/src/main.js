@@ -1,3 +1,5 @@
+import { configureApi, get, login, post, put, restoreSession, uploadImage } from "./api.js";
+
 const app = document.querySelector("#app");
 
 const state = {
@@ -7,10 +9,19 @@ const state = {
   primaryCategory: "全部",
   secondaryCategory: "",
   expandedCategory: "",
-  manageCategory: "百亿补贴世界杯"
+  manageCategory: "百亿补贴世界杯",
+  productCategoryId: "",
+  productStatus: "ALL",
+  productPage: 1,
+  productPageSize: 10,
+  managedProductStatus: "ALL",
+  managedProductPage: 1,
+  managedProductPageSize: 10,
+  managedStoreId: "",
+  editingProduct: null,
 };
 
-const stores = [
+let stores = [
   { id: "", name: "全部门店", status: "", code: "001lch001" },
   { id: "MLD", name: "酒局急送（马连道店）", status: "停业中", code: "001lch001", tone: "closed" },
   { id: "FBD", name: "酒局急送（丰北店）", status: "停业中", code: "001lch001", tone: "closed" },
@@ -37,7 +48,7 @@ const singleStoreMenu = [
   { title: "门店管理", icon: "store", items: ["门店信息", "系统设置"] }
 ];
 
-const allTodoGroups = [
+let allTodoGroups = [
   {
     title: "门店",
     tone: "blue",
@@ -73,7 +84,7 @@ const allTodoGroups = [
   }
 ];
 
-const singleTodoGroups = [
+let singleTodoGroups = [
   { title: "门店", tone: "blue", rows: [["门店资质待更新", 0]] },
   { title: "商品", tone: "pink", rows: [["商品信息待优化", 1]] },
   {
@@ -98,7 +109,7 @@ const singleTodoGroups = [
   }
 ];
 
-const categoryGroups = [
+let categoryGroups = [
   { name: "全部", count: 745 },
   { name: "推荐/活动/神价", count: 0, flag: true },
   { name: "百亿补贴世界杯", count: 16 },
@@ -116,7 +127,7 @@ const categoryGroups = [
   { name: "套餐嗨啤", count: 55, subcategories: [{ name: "聚会套餐", count: 15 }, { name: "多人畅饮", count: 12 }, { name: "啤酒零食", count: 10 }, { name: "洋酒套餐", count: 9 }, { name: "尝鲜组合", count: 9 }] }
 ];
 
-const products = [
+let products = [
   ["金汤力调酒洋酒组合 鸡尾酒套餐约2800ml/套", "19939158...", "¥158", "2/2", "2/2", "1/2", "1/2", "2026.07.23"],
   ["角瓶嗨棒M调酒洋酒组合 鸡尾酒调酒套餐约2...", "19939015...", "¥178", "1/2", "1/1", "1/1", "0/1", "2026.07.23"],
   ["【单听】青岛啤酒8度纯生大听500ml/罐", "19638722...", "¥9.9", "1/2", "1/1", "1/1", "0/1", "2026.07.23"],
@@ -152,6 +163,249 @@ const productTaxonomy = [
   ["白兰地&", ""]
 ];
 
+let apiState = {
+  bootstrap: null,
+  dashboard: null,
+  hqProducts: null,
+  storeProducts: null,
+  managedStoreProducts: null,
+  reviewSummary: null,
+  reviews: [],
+  orderSummary: null,
+  orders: [],
+  storeResult: null,
+  createMetadata: null,
+  hqCategoryTree: null,
+  storeCategoryTree: null,
+};
+
+let selectedCreateStoreIds = [];
+
+function formatMoney(cents) {
+  return `¥${(Number(cents || 0) / 100).toFixed(2).replace(/\.00$/, "")}`;
+}
+
+function formatDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }).replaceAll("/", ".");
+}
+
+function bindImageUploader(form, {
+  inputName,
+  pickerSelector,
+  listSelector,
+  initialImages = [],
+  maxCount,
+}) {
+  const input = form.elements[inputName];
+  const picker = form.querySelector(pickerSelector);
+  const list = form.querySelector(listSelector);
+  let images = (initialImages || []).map((item) => ({
+    url: typeof item === "string" ? item : item.url,
+    name: typeof item === "string" ? "已上传图片" : item.file_name || "已上传图片",
+    pending: false,
+  })).filter((item) => item.url);
+  let pending = Promise.resolve();
+
+  const render = () => {
+    if (!list) return;
+    list.innerHTML = images.map((item, index) => `
+      <figure class="upload-image-item">
+        <img src="${item.url}" alt="${item.name}" />
+        ${item.pending ? "<span>上传中...</span>" : ""}
+        <button type="button" data-remove-upload-image="${index}" aria-label="删除图片">×</button>
+      </figure>
+    `).join("");
+    list.querySelectorAll("[data-remove-upload-image]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const [removed] = images.splice(Number(button.dataset.removeUploadImage), 1);
+        if (removed?.pending && removed.url.startsWith("blob:")) URL.revokeObjectURL(removed.url);
+        render();
+      });
+    });
+    if (picker) {
+      picker.disabled = images.length >= maxCount;
+      picker.textContent = images.length >= maxCount ? `已达${maxCount}张` : "＋";
+    }
+  };
+
+  picker?.addEventListener("click", () => input?.click());
+  input?.addEventListener("change", () => {
+    const remaining = Math.max(0, maxCount - images.length);
+    const files = [...(input.files || [])].slice(0, remaining);
+    if ((input.files?.length || 0) > remaining) window.alert(`最多只能上传${maxCount}张图片`);
+    const placeholders = files.map((file) => ({
+      url: URL.createObjectURL(file),
+      name: file.name,
+      pending: true,
+      file,
+    }));
+    images.push(...placeholders);
+    input.value = "";
+    render();
+    pending = pending.then(async () => {
+      for (const placeholder of placeholders) {
+        if (!images.includes(placeholder)) continue;
+        try {
+          const uploaded = await uploadImage(placeholder.file);
+          URL.revokeObjectURL(placeholder.url);
+          placeholder.url = uploaded.url;
+          placeholder.pending = false;
+          delete placeholder.file;
+          render();
+        } catch (error) {
+          URL.revokeObjectURL(placeholder.url);
+          images = images.filter((item) => item !== placeholder);
+          render();
+          window.alert(error.message);
+        }
+      }
+    });
+  });
+  render();
+  return {
+    wait: () => pending,
+    urls: () => images.filter((item) => !item.pending).map((item) => item.url),
+  };
+}
+
+function mapCategoryTree(data) {
+  return [
+    { id: "", name: "全部", count: data?.total_product_count || 0 },
+    { id: "recommended", name: "推荐/活动/神价", count: 0, flag: true },
+    ...(data?.categories || []).map((item) => ({
+      id: item.category_id,
+      name: item.name,
+      count: item.product_count,
+      subcategories: (item.children || []).map((child) => ({
+        id: child.category_id,
+        name: child.name,
+        count: child.product_count,
+      })),
+    })),
+  ];
+}
+
+function mapProducts(list) {
+  return (list || []).map((item) => {
+    const totalStores = item.total_store_count ?? 0;
+    const relatedStores = item.related_store_count ?? 0;
+    return [
+      item.name,
+      item.barcode || item.merchant_code || item.product_id,
+      formatMoney(item.price ?? item.sale_price),
+      `${relatedStores}/${totalStores}`,
+      `${item.price_consistent_store_count ?? 0}/${relatedStores}`,
+      `${item.on_shelf_store_count ?? 0}/${relatedStores}`,
+      `${item.in_stock_store_count ?? 0}/${relatedStores}`,
+      formatDate(item.created_at),
+      item,
+    ];
+  });
+}
+
+function mapTodoGroups(groups) {
+  return (groups || []).map((group) => ({
+    title: group.group_name,
+    tone: group.tone,
+    rows: (group.items || []).map((item) => [item.label, item.count, item.tag]),
+  }));
+}
+
+async function loadProductsByCategory(categoryId = "") {
+  state.productCategoryId = categoryId && categoryId !== "recommended" ? categoryId : "";
+  state.productPage = 1;
+  if (state.view === "single") {
+    await loadStoreProducts();
+    return;
+  }
+  await loadHqProducts();
+}
+
+async function loadHqProducts() {
+  const params = new URLSearchParams({
+    page: String(state.productPage),
+    page_size: String(state.productPageSize),
+  });
+  if (state.productCategoryId) params.set("category_id", state.productCategoryId);
+  const data = await get(`/api/admin/hq-products?${params}`);
+  apiState.hqProducts = data;
+  state.productPage = data.pagination?.page || state.productPage;
+  products = mapProducts(data.list);
+}
+
+async function loadStoreProducts() {
+  const params = new URLSearchParams({
+    page: String(state.productPage),
+    page_size: String(state.productPageSize),
+    status: state.productStatus,
+  });
+  if (state.productCategoryId) params.set("category_id", state.productCategoryId);
+  const data = await get(`/api/admin/stores/${encodeURIComponent(state.storeId)}/products?${params}`);
+  apiState.storeProducts = data;
+  state.productPage = data.pagination?.page || state.productPage;
+  products = mapProducts(data.list);
+}
+
+async function loadManagedStoreProducts() {
+  const params = new URLSearchParams({
+    page: String(state.managedProductPage),
+    page_size: String(state.managedProductPageSize),
+    status: state.managedProductStatus,
+  });
+  if (state.managedStoreId) params.set("store_ids", state.managedStoreId);
+  const data = await get(`/api/admin/store-products?${params}`);
+  apiState.managedStoreProducts = data;
+  state.managedProductPage = data.pagination?.page || state.managedProductPage;
+}
+
+async function loadApiData() {
+  const bootstrap = await get("/api/admin/bootstrap");
+  const primaryStoreId = bootstrap.stores?.[0]?.store_id || "";
+  const requests = await Promise.all([
+    get("/api/admin/dashboard"),
+    get("/api/admin/product-categories/tree?scope=HQ"),
+    get(`/api/admin/hq-products?page=1&page_size=${state.productPageSize}`),
+    primaryStoreId ? get(`/api/admin/stores/${primaryStoreId}/products?page=1&page_size=200`) : Promise.resolve(null),
+    get("/api/admin/reviews/summary"),
+    get("/api/admin/reviews?page=1&page_size=200"),
+    get("/api/admin/orders/summary"),
+    get("/api/admin/orders?page=1&page_size=200"),
+    get("/api/admin/stores?page=1&page_size=200"),
+    get("/api/admin/products/create-metadata"),
+    get(`/api/admin/store-products?page=1&page_size=${state.managedProductPageSize}&status=ALL`),
+  ]);
+  const [dashboard, categoryTree, hqProducts, storeProducts, reviewSummary, reviewList, orderSummary, orderList, storeResult, createMetadata, managedStoreProducts] = requests;
+  apiState = {
+    bootstrap, dashboard, hqProducts, storeProducts, managedStoreProducts, reviewSummary,
+    reviews: reviewList?.list || reviewList || [],
+    orderSummary,
+    orders: orderList?.list || orderList || [],
+    storeResult,
+    createMetadata,
+    hqCategoryTree: categoryTree,
+    storeCategoryTree: null,
+  };
+  stores = [
+    { id: "", name: "全部门店", status: "", code: bootstrap.merchant?.merchant_code || "001lch001" },
+    ...(bootstrap.stores || []).map((store) => ({
+      id: store.store_id,
+      name: store.store_name,
+      status: store.business_status_label,
+      code: store.merchant_code,
+      tone: store.business_status === "OPEN" ? "open" : "closed",
+      raw: store,
+    })),
+  ];
+  categoryGroups = mapCategoryTree(categoryTree);
+  products = mapProducts(hqProducts?.list);
+  allTodoGroups = mapTodoGroups(dashboard?.todo_groups);
+  singleTodoGroups = allTodoGroups;
+}
+
 const pageByMenuItem = {
   商家首页: "home",
   总部商品库: "hqProducts",
@@ -178,7 +432,22 @@ function renderLogin() {
       </section>
     </main>
   `;
-  document.querySelector("#loginBtn").addEventListener("click", renderHome);
+  document.querySelector("#loginBtn").addEventListener("click", async () => {
+    const button = document.querySelector("#loginBtn");
+    const inputs = document.querySelectorAll(".login-card input");
+    button.disabled = true;
+    button.textContent = "登录中...";
+    try {
+      configureApi(inputs[0].value);
+      await login(inputs[1].value, inputs[2].value);
+      await loadApiData();
+      renderHome();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "登录";
+      window.alert(error.message);
+    }
+  });
 }
 
 function icon(name) {
@@ -218,8 +487,8 @@ function renderSidebar() {
 function isSubActive(groupTitle, item, index) {
   const page = pageByMenuItem[item];
   if (page && state.page === page) return true;
-  if (["createProduct", "batchCreateProduct"].includes(state.page) && groupTitle === "商品管理" && item === "总部商品库") return true;
-  if (["singleCreateProduct", "singleBatchCreateProduct"].includes(state.page) && groupTitle === "商品管理" && item === "商品列表") return true;
+  if (["createProduct", "editProduct", "batchCreateProduct"].includes(state.page) && groupTitle === "商品管理" && item === "总部商品库") return true;
+  if (["singleCreateProduct", "singleEditProduct", "singleBatchCreateProduct"].includes(state.page) && groupTitle === "商品管理" && item === "商品列表") return true;
   return state.page === "home" && index === 0 && groupTitle === "商品管理";
 }
 
@@ -262,6 +531,14 @@ function renderTopbar() {
 }
 
 function renderSingleProductListPage() {
+  const summary = apiState.storeProducts?.summary || {};
+  const pagination = apiState.storeProducts?.pagination || { page: 1, total_pages: 1, total: products.length };
+  const statusTabs = [
+    ["ALL", "全部", summary.total || 0],
+    ["SELLING", "售卖中", summary.selling || 0],
+    ["SOLD_OUT", "已售罄", summary.sold_out || 0],
+    ["OFF_SHELF", "已下架", summary.off_shelf || 0],
+  ];
   return `
     <div class="product-page single-product-page">
       <section class="product-toolbar">
@@ -291,8 +568,8 @@ function renderSingleProductListPage() {
         ${renderCategoryPanel({ managementDisabled: true })}
         <section class="product-list-card">
           <div class="status-tabs single-tabs">
-            <button class="active">全部<strong>635</strong></button><button>售卖中283</button><button>已售罄<em>223</em></button><button>已下架129</button>
-            <span>草稿箱<em>0</em></span><span>回收站8</span>
+            ${statusTabs.map(([code, label, count]) => `<button class="${state.productStatus === code ? "active" : ""}" data-product-status="${code}">${label}<strong>${count}</strong></button>`).join("")}
+            <span>草稿箱<em>${summary.draft || 0}</em></span><span>回收站${summary.recycle_bin || 0}</span>
           </div>
           <div class="batch-row">
             <label><input type="checkbox" /> 全选本页</label><span>已选0个</span>
@@ -300,18 +577,25 @@ function renderSingleProductListPage() {
           </div>
           <table class="product-table single-product-table">
             <thead><tr><th></th><th>商品信息</th><th>条形码/店内码/货号</th><th>价格↕</th><th>月售↕</th><th>库存</th><th>操作</th></tr></thead>
-            <tbody>${products.slice(0, 9).map((product, index) => `
+            <tbody>${products.map((product, index) => `
               <tr>
                 <td><input type="checkbox" /></td>
-                <td><div class="product-info"><div class="product-thumb ${index % 5 === 0 ? "brown" : index % 5 === 1 ? "red" : index % 5 === 2 ? "gold" : "green"}"></div><strong>${index % 2 ? "【组合装】范佳乐/教士 小麦黑啤11.75°P啤酒450ml*6瓶" : product[0]}</strong></div></td>
-                <td>条形码：${index ? "6948960110435" : "4072725303649"}<br />店内码/货号：20617213...</td>
-                <td>¥ ${index % 2 ? "69" : product[2].replace("¥", "")}<br /><small class="price-tag">折扣价￥${index % 2 ? "52.9" : "68"}</small></td>
+                <td><div class="product-info"><div class="product-thumb ${index % 5 === 0 ? "brown" : index % 5 === 1 ? "red" : index % 5 === 2 ? "gold" : "green"}"></div><strong>${product[0]}</strong></div></td>
+                <td>条形码：${product[8]?.barcode || "-"}<br />店内码/货号：${product[8]?.specifications?.[0]?.internal_code || "-"}</td>
+                <td>${product[2]}</td>
                 <td>0</td>
-                <td><em class="danger">${index % 3 === 0 ? 0 : index}</em></td>
-                <td class="row-actions"><button>编辑</button><button>下架</button><button>删除</button><button>操作记录</button></td>
+                <td><em class="danger">${product[8]?.stock || 0}</em></td>
+                <td class="row-actions"><button data-edit-store-product="${product[8]?.store_product_id || product[8]?.sku_id || ""}">编辑</button><button>下架</button><button>删除</button><button>操作记录</button></td>
               </tr>
             `).join("")}</tbody>
           </table>
+          <div class="single-product-pagination">
+            <span>共 ${pagination.total || 0} 条数据</span>
+            <select data-product-page-size><option value="10" ${state.productPageSize === 10 ? "selected" : ""}>10 条/页</option><option value="20" ${state.productPageSize === 20 ? "selected" : ""}>20 条/页</option><option value="50" ${state.productPageSize === 50 ? "selected" : ""}>50 条/页</option></select>
+            <button data-product-page="${pagination.page - 1}" ${pagination.page <= 1 ? "disabled" : ""}>‹</button>
+            <strong>${pagination.page || 1} / ${Math.max(1, pagination.total_pages || 1)}</strong>
+            <button data-product-page="${pagination.page + 1}" ${pagination.page >= pagination.total_pages ? "disabled" : ""}>›</button>
+          </div>
         </section>
       </div>
     </div>
@@ -479,10 +763,34 @@ function bindInteractions() {
   });
 
   document.querySelectorAll("[data-store-select]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       state.storeId = button.dataset.storeSelect || "";
       state.view = state.storeId ? "single" : "all";
       state.page = "home";
+      state.productStatus = "ALL";
+      state.productCategoryId = "";
+      state.productPage = 1;
+      if (state.storeId) {
+        try {
+          const [dashboard, storeProducts, storeCategoryTree] = await Promise.all([
+            get(`/api/admin/dashboard?store_id=${encodeURIComponent(state.storeId)}`),
+            get(`/api/admin/stores/${encodeURIComponent(state.storeId)}/products?page=1&page_size=${state.productPageSize}&status=ALL`),
+            get(`/api/admin/product-categories/tree?scope=STORE&store_id=${encodeURIComponent(state.storeId)}`),
+          ]);
+          apiState.dashboard = dashboard;
+          apiState.storeProducts = storeProducts;
+          apiState.storeCategoryTree = storeCategoryTree;
+          singleTodoGroups = mapTodoGroups(dashboard.todo_groups);
+          products = mapProducts(storeProducts.list);
+          categoryGroups = mapCategoryTree(storeCategoryTree);
+        } catch (error) {
+          window.alert(error.message);
+        }
+      } else if (apiState.hqProducts) {
+        products = mapProducts(apiState.hqProducts.list);
+        categoryGroups = mapCategoryTree(apiState.hqCategoryTree);
+        allTodoGroups = mapTodoGroups(apiState.dashboard?.todo_groups);
+      }
       renderHome();
     });
   });
@@ -516,22 +824,34 @@ function bindInteractions() {
   });
 
   document.querySelectorAll("[data-primary-category]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       const category = button.dataset.primaryCategory;
       const item = categoryGroups.find((group) => group.name === category);
       const isExpanded = state.expandedCategory === category;
       state.primaryCategory = category;
       state.secondaryCategory = "";
       state.expandedCategory = item?.subcategories?.length && !isExpanded ? category : "";
+      try {
+        await loadProductsByCategory(item?.id || "");
+      } catch (error) {
+        window.alert(error.message);
+      }
       renderHome();
     });
   });
 
   document.querySelectorAll("[data-secondary-category]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       state.primaryCategory = button.dataset.parentCategory;
       state.secondaryCategory = button.dataset.secondaryCategory;
       state.expandedCategory = button.dataset.parentCategory;
+      const parent = categoryGroups.find((group) => group.name === state.primaryCategory);
+      const child = parent?.subcategories?.find((item) => item.name === state.secondaryCategory);
+      try {
+        await loadProductsByCategory(child?.id || "");
+      } catch (error) {
+        window.alert(error.message);
+      }
       renderHome();
     });
   });
@@ -542,6 +862,558 @@ function bindInteractions() {
       renderHome();
     });
   });
+
+  document.querySelectorAll("[data-product-stores]").forEach((button) => {
+    button.addEventListener("click", () => openProductStoreDetails(button.dataset.productStores));
+  });
+
+  document.querySelectorAll("[data-edit-hq-product]").forEach((button) => {
+    button.addEventListener("click", () => openProductEditor(button.dataset.editHqProduct, false));
+  });
+
+  document.querySelectorAll("[data-edit-store-product]").forEach((button) => {
+    button.addEventListener("click", () => openProductEditor(button.dataset.editStoreProduct, true));
+  });
+
+  document.querySelectorAll("[data-product-status]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      state.productStatus = button.dataset.productStatus;
+      state.productPage = 1;
+      try {
+        await loadStoreProducts();
+        renderHome();
+      } catch (error) {
+        window.alert(error.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-product-page]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (button.disabled) return;
+      state.productPage = Number(button.dataset.productPage);
+      try {
+        await loadStoreProducts();
+        renderHome();
+      } catch (error) {
+        window.alert(error.message);
+      }
+    });
+  });
+
+  document.querySelector("[data-product-page-size]")?.addEventListener("change", async (event) => {
+    state.productPageSize = Number(event.target.value);
+    state.productPage = 1;
+    try {
+      await loadStoreProducts();
+      renderHome();
+    } catch (error) {
+      window.alert(error.message);
+    }
+  });
+
+  document.querySelectorAll("[data-hq-product-page]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (button.disabled) return;
+      state.productPage = Number(button.dataset.hqProductPage);
+      try {
+        await loadHqProducts();
+        renderHome();
+      } catch (error) {
+        window.alert(error.message);
+      }
+    });
+  });
+
+  document.querySelector("[data-hq-product-page-size]")?.addEventListener("change", async (event) => {
+    state.productPageSize = Number(event.target.value);
+    state.productPage = 1;
+    try {
+      await loadHqProducts();
+      renderHome();
+    } catch (error) {
+      window.alert(error.message);
+    }
+  });
+
+  document.querySelectorAll("[data-managed-product-status]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      state.managedProductStatus = button.dataset.managedProductStatus;
+      state.managedProductPage = 1;
+      try {
+        await loadManagedStoreProducts();
+        renderHome();
+      } catch (error) {
+        window.alert(error.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-managed-store-id]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      state.managedStoreId = button.dataset.managedStoreId || "";
+      state.managedProductPage = 1;
+      try {
+        await loadManagedStoreProducts();
+        renderHome();
+      } catch (error) {
+        window.alert(error.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-managed-product-page]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (button.disabled) return;
+      state.managedProductPage = Number(button.dataset.managedProductPage);
+      try {
+        await loadManagedStoreProducts();
+        renderHome();
+      } catch (error) {
+        window.alert(error.message);
+      }
+    });
+  });
+
+  document.querySelector("[data-managed-product-page-size]")?.addEventListener("change", async (event) => {
+    state.managedProductPageSize = Number(event.target.value);
+    state.managedProductPage = 1;
+    try {
+      await loadManagedStoreProducts();
+      renderHome();
+    } catch (error) {
+      window.alert(error.message);
+    }
+  });
+
+  bindCreateProductForm();
+  bindEditProductForm();
+  bindSingleCreateImageForm();
+}
+
+function bindSingleCreateImageForm() {
+  const form = document.querySelector("#singleProductForm");
+  if (!form) return;
+  bindImageUploader(form, {
+    inputName: "singleMainImages",
+    pickerSelector: ".single-main-image-picker",
+    listSelector: ".single-main-image-list",
+    maxCount: 10,
+  });
+  bindImageUploader(form, {
+    inputName: "singleDetailImages",
+    pickerSelector: ".single-detail-image-picker",
+    listSelector: ".single-detail-image-list",
+    maxCount: 40,
+  });
+}
+
+function bindCreateProductForm() {
+  const form = document.querySelector("#hqProductForm");
+  if (!form) return;
+  document.querySelector(".store-drawer-trigger")?.addEventListener("click", openStoreSelectionDrawer);
+
+  form.querySelectorAll("input[maxlength], textarea[maxlength]").forEach((field) => {
+    const counter = field.parentElement?.querySelector(":scope > small");
+    const update = () => {
+      if (counter) counter.textContent = `${field.value.length}/${field.maxLength}`;
+    };
+    field.addEventListener("input", update);
+    update();
+  });
+
+  const primaryCategorySelect = form.elements.storePrimaryCategoryId;
+  const secondaryCategorySelect = form.elements.storeSecondaryCategoryId;
+  primaryCategorySelect?.addEventListener("change", () => {
+    const primaryId = primaryCategorySelect.value;
+    secondaryCategorySelect.value = "";
+    secondaryCategorySelect.disabled = !primaryId;
+    secondaryCategorySelect.options[0].textContent = primaryId ? "暂不设置" : "请先选择一级分类";
+    [...secondaryCategorySelect.options].slice(1).forEach((option) => {
+      option.hidden = option.dataset.primaryId !== primaryId;
+      option.disabled = option.dataset.primaryId !== primaryId;
+    });
+  });
+
+  const mainImageUploader = bindImageUploader(form, {
+    inputName: "mainImages",
+    pickerSelector: ".product-image-picker",
+    listSelector: ".main-image-list",
+    maxCount: 10,
+  });
+  const detailImageUploader = bindImageUploader(form, {
+    inputName: "detailImages",
+    pickerSelector: ".detail-image-picker",
+    listSelector: ".detail-image-list",
+    maxCount: 40,
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    await Promise.all([mainImageUploader.wait(), detailImageUploader.wait()]);
+    const mainImages = mainImageUploader.urls();
+    if (!mainImages.length) {
+      window.alert("请至少选择一张商品图片");
+      return;
+    }
+    const button = form.querySelector(".publish-product");
+    const payload = {
+      name: form.elements.productName.value.trim(),
+      platform_category_id: form.elements.platformCategoryId.value,
+      store_primary_category_id: primaryCategorySelect.value,
+      store_secondary_category_id: secondaryCategorySelect.value,
+      store_ids: [...selectedCreateStoreIds],
+      main_images: mainImages,
+      detail_images: detailImageUploader.urls(),
+      selling_point: form.elements.sellingPoint.value.trim(),
+      description: form.elements.description.value.trim(),
+      specifications: [{
+        spec_name: form.elements.specName.value.trim(),
+        barcode: form.elements.barcode.value.trim(),
+        price: Math.round(Number(form.elements.price.value) * 100),
+        stock: Number(form.elements.stock.value),
+        weight: { value: Number(form.elements.weight.value || 0), unit: "g" },
+        internal_code: form.elements.internalCode.value.trim(),
+        minimum_purchase_quantity: 1,
+      }],
+      delivery_mode: form.elements.deliveryMode.value,
+      sale_time: { type: "ALL_BUSINESS_HOURS" },
+      recommended: false,
+      attributes: [],
+      status: form.elements.shelfState.value,
+    };
+    button.disabled = true;
+    button.textContent = "发布中...";
+    try {
+      await post("/api/admin/hq-products", payload);
+      state.productPage = 1;
+      state.productCategoryId = "";
+      await loadHqProducts();
+      state.primaryCategory = "全部";
+      state.secondaryCategory = "";
+      state.page = "hqProducts";
+      selectedCreateStoreIds = [];
+      renderHome();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "确认发布商品";
+      window.alert(error.message);
+    }
+  });
+}
+
+async function openProductEditor(productId, singleStore) {
+  if (!productId) return;
+  try {
+    const path = singleStore
+      ? `/api/admin/stores/${encodeURIComponent(state.storeId)}/products/${encodeURIComponent(productId)}`
+      : `/api/admin/hq-products/${encodeURIComponent(productId)}`;
+    state.editingProduct = await get(path);
+    selectedCreateStoreIds = [...(state.editingProduct.store_ids || [])];
+    state.page = singleStore ? "singleEditProduct" : "editProduct";
+    renderHome();
+  } catch (error) {
+    window.alert(error.message);
+  }
+}
+
+function renderEditProductPage({ singleStore = false } = {}) {
+  const detail = state.editingProduct || {};
+  const spec = detail.specifications?.[0] || {};
+  const productCategories = apiState.createMetadata?.product_categories || [];
+  const primaryCategories = categoryGroups.slice(2);
+  const secondaryCategories = primaryCategories.flatMap((item) => (
+    (item.subcategories || []).map((child) => ({ ...child, primaryId: item.id, primaryName: item.name }))
+  ));
+  const returnPage = singleStore ? "singleProducts" : "hqProducts";
+  return `
+    <div class="create-product-page edit-product-page ${singleStore ? "single-create-product-page" : ""}">
+      <section class="create-product-search edit-product-heading">
+        <h1>${singleStore ? "编辑门店商品" : "编辑总部商品"}</h1>
+        <p>商品ID：${detail.product_id || detail.store_product_id || "-"}</p>
+        ${singleStore ? `<p>所属门店：${currentStore().name}</p>` : `<label class="store-association-field"><strong>关联门店（非必选）</strong><button type="button" class="store-drawer-trigger">${selectedCreateStoreIds.length ? `已选择 ${selectedCreateStoreIds.length} 家门店` : "请选择关联门店"}</button></label>`}
+        <nav><button class="active" type="button">基础信息</button><button type="button">售卖信息</button><button type="button">高级设置</button></nav>
+      </section>
+      <form class="create-product-form" id="editProductForm" data-single-store="${singleStore}">
+        <section class="create-form-section">
+          <h1>基本信息</h1>
+          <label class="create-field required"><span>商品名称</span><div class="counter-input"><input name="productName" maxlength="45" required value="${detail.name || ""}" /><small>${(detail.name || "").length}/45</small></div></label>
+          <label class="create-field required"><span>商品类目</span><div><select name="platformCategoryId" required><option value="">请选择商品类目</option>${productCategories.map((item) => `<option value="${item.category_id}" ${detail.platform_category_id === item.category_id ? "selected" : ""}>${item.name}</option>`).join("")}</select></div></label>
+          <div class="create-field upload-field"><span>商品图片</span><div><p>最多上传10张图片</p><button class="upload-box edit-image-picker" type="button">＋</button><input name="editImages" type="file" accept="image/*" multiple hidden /><div class="upload-image-list edit-main-image-list"></div></div></div>
+          <div class="create-field upload-field image-detail-field"><span>商品详情图</span><div><p>最多上传40张图片</p><button class="upload-box edit-detail-image-picker" type="button">＋</button><input name="editDetailImages" type="file" accept="image/*" multiple hidden /><div class="upload-image-list edit-detail-image-list"></div></div></div>
+          <label class="create-field"><span>店内一级分类</span><div><select name="storePrimaryCategoryId"><option value="">暂不设置</option>${primaryCategories.map((item) => `<option value="${item.id}" ${detail.store_primary_category_id === item.id ? "selected" : ""}>${item.name}</option>`).join("")}</select></div></label>
+          <label class="create-field"><span>店内二级分类</span><div><select name="storeSecondaryCategoryId" ${detail.store_primary_category_id ? "" : "disabled"}><option value="">${detail.store_primary_category_id ? "暂不设置" : "请先选择一级分类"}</option>${secondaryCategories.map((item) => `<option value="${item.id}" data-primary-id="${item.primaryId}" ${item.primaryId !== detail.store_primary_category_id ? "hidden disabled" : ""} ${detail.store_secondary_category_id === item.id ? "selected" : ""}>${item.primaryName} ＞ ${item.name}</option>`).join("")}</select></div></label>
+        </section>
+        <section class="create-form-section sale-section">
+          <h1>${singleStore ? "门店售卖信息" : "总部售卖信息"}</h1>
+          <div class="sku-block">
+            <h2>规格信息</h2>
+            <div class="sku-table-scroll">
+              <table class="sku-create-table">
+                <thead><tr><th>规格名称</th><th>条形码</th><th>价格</th><th>库存</th><th>毛重(g)</th><th>店内码/货号</th></tr></thead>
+                <tbody><tr>
+                  <td><input name="specName" value="${spec.spec_name || ""}" /></td>
+                  <td><input name="barcode" value="${spec.barcode || ""}" /></td>
+                  <td><input name="price" type="number" min="0.01" step="0.01" required value="${((singleStore ? detail.store_price : spec.price) || 0) / 100}" /></td>
+                  <td><input name="stock" type="number" min="0" step="1" required value="${singleStore ? detail.store_stock ?? spec.stock ?? 0 : spec.stock ?? 0}" /></td>
+                  <td><input name="weight" type="number" min="0" step="1" value="${spec.weight?.value || 0}" /></td>
+                  <td><input name="internalCode" value="${spec.internal_code || ""}" /></td>
+                </tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="advanced-settings">
+            <h2>高级设置</h2>
+            <div class="create-field"><span>上/下架</span><div class="radio-row"><label><input type="radio" name="shelfState" value="ON_SHELF" ${detail.status !== "OFF_SHELF" ? "checked" : ""} /> 上架</label><label><input type="radio" name="shelfState" value="OFF_SHELF" ${detail.status === "OFF_SHELF" ? "checked" : ""} /> 下架</label></div></div>
+          </div>
+        </section>
+        <footer class="create-product-footer"><button type="button" data-page="${returnPage}">取消</button><button type="submit" class="save-product">保存修改</button></footer>
+      </form>
+    </div>
+  `;
+}
+
+function bindEditProductForm() {
+  const form = document.querySelector("#editProductForm");
+  if (!form) return;
+  const singleStore = form.dataset.singleStore === "true";
+  if (!singleStore) document.querySelector(".store-drawer-trigger")?.addEventListener("click", openStoreSelectionDrawer);
+  const primarySelect = form.elements.storePrimaryCategoryId;
+  const secondarySelect = form.elements.storeSecondaryCategoryId;
+  primarySelect.addEventListener("change", () => {
+    secondarySelect.value = "";
+    secondarySelect.disabled = !primarySelect.value;
+    secondarySelect.options[0].textContent = primarySelect.value ? "暂不设置" : "请先选择一级分类";
+    [...secondarySelect.options].slice(1).forEach((option) => {
+      option.hidden = option.dataset.primaryId !== primarySelect.value;
+      option.disabled = option.dataset.primaryId !== primarySelect.value;
+    });
+  });
+  const mainImageUploader = bindImageUploader(form, {
+    inputName: "editImages",
+    pickerSelector: ".edit-image-picker",
+    listSelector: ".edit-main-image-list",
+    initialImages: state.editingProduct?.main_images || [],
+    maxCount: 10,
+  });
+  const detailImageUploader = bindImageUploader(form, {
+    inputName: "editDetailImages",
+    pickerSelector: ".edit-detail-image-picker",
+    listSelector: ".edit-detail-image-list",
+    initialImages: state.editingProduct?.detail_images || [],
+    maxCount: 40,
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    await Promise.all([mainImageUploader.wait(), detailImageUploader.wait()]);
+    const detail = state.editingProduct;
+    const originalSpec = detail.specifications?.[0] || {};
+    const payload = {
+      name: form.elements.productName.value.trim(),
+      platform_category_id: form.elements.platformCategoryId.value,
+      store_primary_category_id: primarySelect.value,
+      store_secondary_category_id: secondarySelect.value,
+      ...(singleStore ? {} : { store_ids: [...selectedCreateStoreIds] }),
+      main_images: mainImageUploader.urls(),
+      detail_images: detailImageUploader.urls(),
+      specifications: [{
+        sku_id: originalSpec.sku_id,
+        spec_name: form.elements.specName.value.trim(),
+        barcode: form.elements.barcode.value.trim(),
+        price: Math.round(Number(form.elements.price.value) * 100),
+        stock: Number(form.elements.stock.value),
+        weight: { value: Number(form.elements.weight.value || 0), unit: "g" },
+        internal_code: form.elements.internalCode.value.trim(),
+      }],
+      status: form.elements.shelfState.value,
+    };
+    const button = form.querySelector(".save-product");
+    button.disabled = true;
+    button.textContent = "保存中...";
+    try {
+      const path = singleStore
+        ? `/api/admin/stores/${encodeURIComponent(state.storeId)}/products/${encodeURIComponent(detail.store_product_id || originalSpec.sku_id)}`
+        : `/api/admin/hq-products/${encodeURIComponent(detail.product_id)}`;
+      await put(path, payload);
+      state.editingProduct = null;
+      if (singleStore) {
+        await loadStoreProducts();
+        state.page = "singleProducts";
+      } else {
+        await loadHqProducts();
+        state.page = "hqProducts";
+      }
+      renderHome();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "保存修改";
+      window.alert(error.message);
+    }
+  });
+}
+
+function renderStoreSelectionDrawer(draftIds) {
+  const selectedStores = stores.slice(1).filter((store) => draftIds.includes(store.id));
+  return `
+    <div class="store-drawer-backdrop">
+      <aside class="store-selection-drawer" role="dialog" aria-modal="true" aria-label="选择关联门店">
+        <header class="store-drawer-head">
+          <nav><button class="active" type="button">搜索选择</button><button type="button">按ID批量选择</button></nav>
+          <button class="store-drawer-close" type="button">收起　›</button>
+        </header>
+        <div class="store-drawer-body">
+          <section class="store-candidate-panel">
+            <div class="store-drawer-search"><input placeholder="城市名称" /><input class="store-name-search" placeholder="门店名称或ID" /><button type="button">⌕</button></div>
+            <div class="store-select-tools"><label><input class="store-select-all" type="checkbox" /> 全选</label><small>（已选择<span>${draftIds.length}</span>个门店）</small><button type="button">⟳刷新</button></div>
+            <div class="store-candidate-list">
+              ${stores.slice(1).map((store) => `
+                <label class="store-candidate" data-store-search="${store.id} ${store.name}">
+                  <input type="checkbox" value="${store.id}" ${draftIds.includes(store.id) ? "checked" : ""} />
+                  <span>门店ID：${store.id}<strong>${store.name}</strong><small>${store.raw?.city_name || "北京市"}</small></span>
+                </label>
+              `).join("")}
+            </div>
+            <footer><span>‹</span><b>1</b><span>›</span><button class="store-add-selected" type="button">添加</button></footer>
+          </section>
+          <section class="store-selected-panel">
+            <header><strong>已选门店：<span>${selectedStores.length}</span>个</strong><button class="store-clear-selected" type="button">♲ 清空</button></header>
+            <div class="store-selected-list">
+              ${selectedStores.map((store) => `
+                <article>
+                  <span>门店ID：${store.id}<strong>${store.name}</strong></span>
+                  <button type="button" data-remove-store="${store.id}">×</button>
+                </article>
+              `).join("")}
+            </div>
+          </section>
+        </div>
+        <footer class="store-drawer-footer">
+          <p>找不到门店？不想管理其他门店？<button type="button">点击提交设置</button></p>
+          <div><button class="store-drawer-cancel" type="button">取消</button><button class="store-drawer-confirm" type="button">确定</button></div>
+        </footer>
+      </aside>
+    </div>
+  `;
+}
+
+function openStoreSelectionDrawer() {
+  let draftIds = [...selectedCreateStoreIds];
+  const renderDrawer = () => {
+    document.querySelector(".store-drawer-backdrop")?.remove();
+    document.body.insertAdjacentHTML("beforeend", renderStoreSelectionDrawer(draftIds));
+    const backdrop = document.querySelector(".store-drawer-backdrop");
+    const close = () => backdrop.remove();
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop) close();
+    });
+    backdrop.querySelectorAll(".store-drawer-close, .store-drawer-cancel").forEach((button) => button.addEventListener("click", close));
+    backdrop.querySelector(".store-name-search").addEventListener("input", (event) => {
+      const keyword = event.target.value.trim().toLowerCase();
+      backdrop.querySelectorAll(".store-candidate").forEach((row) => {
+        row.hidden = Boolean(keyword) && !row.dataset.storeSearch.toLowerCase().includes(keyword);
+      });
+    });
+    backdrop.querySelector(".store-select-all").addEventListener("change", (event) => {
+      backdrop.querySelectorAll(".store-candidate:not([hidden]) input").forEach((input) => {
+        input.checked = event.target.checked;
+      });
+    });
+    backdrop.querySelector(".store-add-selected").addEventListener("click", () => {
+      draftIds = [...new Set([...draftIds, ...[...backdrop.querySelectorAll(".store-candidate input:checked")].map((input) => input.value)])];
+      renderDrawer();
+    });
+    backdrop.querySelector(".store-clear-selected").addEventListener("click", () => {
+      draftIds = [];
+      renderDrawer();
+    });
+    backdrop.querySelectorAll("[data-remove-store]").forEach((button) => {
+      button.addEventListener("click", () => {
+        draftIds = draftIds.filter((id) => id !== button.dataset.removeStore);
+        renderDrawer();
+      });
+    });
+    backdrop.querySelector(".store-drawer-confirm").addEventListener("click", () => {
+      selectedCreateStoreIds = [...draftIds];
+      close();
+      const trigger = document.querySelector(".store-drawer-trigger");
+      if (trigger) trigger.textContent = selectedCreateStoreIds.length ? `已选择 ${selectedCreateStoreIds.length} 家门店` : "请选择关联门店";
+    });
+  };
+  renderDrawer();
+}
+
+function renderProductStoreDetails(data, tab = "associated", keyword = "") {
+  const product = data.product || {};
+  const summary = data.summary || {};
+  const storesForTab = (data.stores || []).filter((store) => (
+    tab === "associated" ? store.associated : !store.associated
+  )).filter((store) => {
+    const text = `${store.store_id} ${store.store_name}`.toLowerCase();
+    return !keyword || text.includes(keyword.toLowerCase());
+  });
+  return `
+    <div class="product-store-backdrop">
+      <aside class="product-store-drawer" role="dialog" aria-modal="true" aria-label="关联门店详情">
+        <header><h2>关联门店详情</h2><button class="product-store-close" type="button">×</button></header>
+        <section class="product-store-summary">
+          <div class="product-thumb blue"></div>
+          <p><strong>${product.name || ""}</strong><span>店内码：${product.specifications?.[0]?.internal_code || "-"}</span></p>
+        </section>
+        <nav class="product-store-tabs">
+          <button class="${tab === "unassociated" ? "active" : ""}" data-store-detail-tab="unassociated">未关联门店 <em>${summary.unassociated_store_count || 0}</em></button>
+          <button class="${tab === "associated" ? "active" : ""}" data-store-detail-tab="associated">已关联门店 ${summary.associated_store_count || 0}</button>
+          <span>↓ 下载门店明细</span>
+        </nav>
+        <div class="product-store-filter"><input value="${keyword}" placeholder="输入门店名称/ID搜索" /><span>关联商品</span><span>操作</span></div>
+        <div class="product-store-detail-list">
+          ${storesForTab.length ? storesForTab.map((store) => `
+            <article>
+              <p><strong>${store.store_name}</strong><span>门店ID：${store.store_id}</span><span>${store.city_name || ""}　${store.address || ""}</span></p>
+              <div><span>${store.associated ? product.name : "尚未关联"}</span>${store.price != null ? `<strong>${formatMoney(store.price)}</strong>` : ""}</div>
+              <button type="button">${store.associated ? "取消关联" : "关联商品"}</button>
+            </article>
+          `).join("") : '<div class="product-store-empty">暂无门店</div>'}
+        </div>
+        <footer><select><option>20 条/页</option></select><button disabled>‹</button><b>1</b><button disabled>›</button><button class="product-store-close dark-btn" type="button">查看关联门店详情</button></footer>
+      </aside>
+    </div>
+  `;
+}
+
+async function openProductStoreDetails(productId) {
+  if (!productId) return;
+  try {
+    const data = await get(`/api/admin/hq-products/${encodeURIComponent(productId)}/stores`);
+    let activeTab = "associated";
+    let keyword = "";
+    const renderDrawer = () => {
+      document.querySelector(".product-store-backdrop")?.remove();
+      document.body.insertAdjacentHTML("beforeend", renderProductStoreDetails(data, activeTab, keyword));
+      const backdrop = document.querySelector(".product-store-backdrop");
+      const close = () => backdrop.remove();
+      backdrop.addEventListener("click", (event) => {
+        if (event.target === backdrop) close();
+      });
+      backdrop.querySelectorAll(".product-store-close").forEach((button) => button.addEventListener("click", close));
+      backdrop.querySelectorAll("[data-store-detail-tab]").forEach((button) => {
+        button.addEventListener("click", () => {
+          activeTab = button.dataset.storeDetailTab;
+          renderDrawer();
+        });
+      });
+      backdrop.querySelector(".product-store-filter input").addEventListener("input", (event) => {
+        keyword = event.target.value;
+        backdrop.querySelectorAll(".product-store-detail-list article").forEach((row) => {
+          row.hidden = !row.textContent.toLowerCase().includes(keyword.toLowerCase());
+        });
+      });
+    };
+    renderDrawer();
+  } catch (error) {
+    window.alert(error.message);
+  }
 }
 
 function renderProductToolbar() {
@@ -561,28 +1433,42 @@ function renderProductToolbar() {
 }
 
 function renderCreateProductPage() {
+  const productCategoryOptions = (apiState.createMetadata?.product_categories || [
+    { category_id: "ALCOHOL", name: "酒水" },
+    { category_id: "SNACK", name: "零食" },
+  ]).map((item) => `<option value="${item.category_id}">${item.name}</option>`).join("");
+  const primaryOptions = categoryGroups
+    .slice(2)
+    .map((item) => `<option value="${item.id || ""}">${item.name}</option>`)
+    .join("");
+  const secondaryOptions = categoryGroups
+    .slice(2)
+    .flatMap((item) => (item.subcategories || []).map((child) => (
+      `<option value="${child.id || ""}" data-primary-id="${item.id || ""}">${item.name} ＞ ${child.name}</option>`
+    )))
+    .join("");
   return `
     <div class="create-product-page">
       <section class="create-product-search">
-        <label><strong>选择关联门店</strong><select><option>请选择关联门店</option>${stores.slice(1).map((store) => `<option>${store.name}</option>`).join("")}</select></label>
+        <label class="store-association-field"><strong>选择关联门店（非必选）</strong><button type="button" class="store-drawer-trigger">${selectedCreateStoreIds.length ? `已选择 ${selectedCreateStoreIds.length} 家门店` : "请选择关联门店"}</button></label>
         <div><span>⌕</span><input placeholder="输入商品名称/条形码/品牌查找，直接使用平台商品库信息创建，更快捷~" /><button>搜索平台商品</button><em>推荐</em></div>
         <nav><button class="active">总部基础信息</button><button>总部售卖信息</button></nav>
       </section>
 
-      <form class="create-product-form">
+      <form class="create-product-form" id="hqProductForm">
         <section class="create-form-section">
           <h1>总部基础信息</h1>
           <label class="create-field required">
             <span>商品名称</span>
-            <div><input maxlength="45" placeholder="规范命名有利于顾客选购" /><small>0/45</small><p>为了提升顾客购物体验，您填写的商品名称在部分场景可能被精简展示，优化后选购浏览更一目了然，帮助提升商品转化　<button type="button">查看详情</button></p></div>
+            <div><input name="productName" maxlength="45" required placeholder="规范命名有利于顾客选购" /><small>0/45</small><p>为了提升顾客购物体验，您填写的商品名称在部分场景可能被精简展示，优化后选购浏览更一目了然，帮助提升商品转化　<button type="button">查看详情</button></p></div>
           </label>
           <label class="create-field required">
             <span>商品类目</span>
-            <div><select><option>请输入类目关键词，例如苹果</option><option>酒水茶饮 ＞ 啤酒</option><option>酒水茶饮 ＞ 白酒</option><option>酒水茶饮 ＞ 葡萄酒</option></select></div>
+            <div><select name="platformCategoryId" required><option value="">请选择商品类目</option>${productCategoryOptions}</select></div>
           </label>
           <div class="create-field required upload-field">
             <span>商品图片</span>
-            <div><p>图片支持 1:1（1200px × 1200px），最多上传10张图，拖拽可调整图片顺序</p><button class="upload-box" type="button" aria-label="添加商品图片">＋</button></div>
+            <div><p>图片支持 1:1（1200px × 1200px），最多上传10张图</p><button class="upload-box product-image-picker" type="button" aria-label="添加商品图片">＋</button><input name="mainImages" type="file" accept="image/*" multiple hidden /><div class="upload-image-list main-image-list"></div></div>
           </div>
           <div class="create-field upload-field">
             <span>封面视频</span>
@@ -590,15 +1476,17 @@ function renderCreateProductPage() {
           </div>
           <div class="create-detail-block">
             <h2>商品详情</h2>
-            <label class="create-field"><span>商品卖点</span><div class="counter-input"><input maxlength="15" placeholder="15字以内突出商品卖点" /><small>0/15</small></div></label>
+            <label class="create-field"><span>商品卖点</span><div class="counter-input"><input name="sellingPoint" maxlength="15" placeholder="15字以内突出商品卖点" /><small>0/15</small></div></label>
             <div class="create-field"><span>卖点展示周期</span><div class="radio-row"><label><input type="radio" name="sellingPointTime" checked /> 全时段展示</label><label><input type="radio" name="sellingPointTime" /> 指定时间段展示</label></div></div>
-            <label class="create-field"><span>文字详情</span><div class="counter-input textarea-input"><textarea maxlength="200" placeholder="请填写商品的详细介绍，200字以内"></textarea><small>0/200</small></div></label>
+            <label class="create-field"><span>文字详情</span><div class="counter-input textarea-input"><textarea name="description" maxlength="200" placeholder="请填写商品的详细介绍，200字以内"></textarea><small>0/200</small></div></label>
+            <div class="create-field upload-field image-detail-field"><span>商品详情图</span><div><p>最多上传40张图片</p><button class="upload-box detail-image-picker" type="button" aria-label="添加商品详情图">＋</button><input name="detailImages" type="file" accept="image/*" multiple hidden /><div class="upload-image-list detail-image-list"></div></div></div>
           </div>
         </section>
 
         <section class="create-form-section sale-section">
           <h1>总部售卖信息</h1>
-          <label class="create-field required"><span>店内分类</span><div><select><option>请输入或点击选择</option>${categoryGroups.slice(2).map((item) => `<option>${item.name}</option>`).join("")}</select></div></label>
+          <label class="create-field"><span>店内一级分类</span><div><select name="storePrimaryCategoryId"><option value="">暂不设置</option>${primaryOptions}</select></div></label>
+          <label class="create-field"><span>店内二级分类</span><div><select name="storeSecondaryCategoryId" disabled><option value="">请先选择一级分类</option>${secondaryOptions}</select><p>一级、二级分类均非必填；选择二级分类时必须先选择其所属一级分类。</p></div></label>
           <div class="sku-block">
             <h2>规格信息</h2>
             <button type="button">＋ 给所有门店添加规格</button>
@@ -607,13 +1495,13 @@ function renderCreateProductPage() {
               <table class="sku-create-table">
                 <thead><tr><th>规格名称</th><th>* 条形码</th><th>* 总部价格</th><th>* 库存</th><th>* 毛重</th><th>店内码/货号</th><th>操作</th></tr></thead>
                 <tbody><tr>
-                  <td><input placeholder="请输入" /></td>
-                  <td><input placeholder="请输入" /><small>商品没有条形码？<button type="button">点击这里</button></small></td>
-                  <td><input placeholder="¥ 请输入" /></td>
-                  <td><input value="0" /></td>
-                  <td><input placeholder="约 请输入" /></td>
-                  <td><input /></td>
-                  <td><label class="sku-status">已上架<input type="checkbox" checked /></label></td>
+                  <td><input name="specName" required placeholder="请输入" /></td>
+                  <td><input name="barcode" required placeholder="请输入" /><small>商品没有条形码？<button type="button">点击这里</button></small></td>
+                  <td><input name="price" required type="number" min="0.01" step="0.01" placeholder="¥ 请输入" /></td>
+                  <td><input name="stock" required type="number" min="0" step="1" value="0" /></td>
+                  <td><input name="weight" type="number" min="0" step="1" placeholder="约 请输入" /></td>
+                  <td><input name="internalCode" /></td>
+                  <td><label class="sku-status">已上架<input name="skuEnabled" type="checkbox" checked /></label></td>
                 </tr></tbody>
               </table>
             </div>
@@ -621,16 +1509,16 @@ function renderCreateProductPage() {
           </div>
           <div class="advanced-settings">
             <h2>高级设置</h2>
-            <div class="create-field"><span>发货模式</span><div class="radio-row"><label><input type="radio" name="deliveryMode" checked /> 现货直发</label><label><input type="radio" name="deliveryMode" /> 预售</label><button type="button">顾客端效果</button></div></div>
+            <div class="create-field"><span>发货模式</span><div class="radio-row"><label><input type="radio" name="deliveryMode" value="DELIVERY" checked /> 现货直发</label><label><input type="radio" name="deliveryMode" value="PREORDER" /> 预售</label><button type="button">顾客端效果</button></div></div>
             <div class="create-field"><span>可售时间</span><div class="radio-row"><label><input type="radio" name="saleTime" checked /> 营业全时段可售</label><label><input type="radio" name="saleTime" /> 周期性可售</label><label><input type="radio" name="saleTime" /> 指定时间可售</label></div></div>
             <div class="create-field"><span>商品属性</span><div><button type="button" class="orange-link">⊕ 添加属性</button></div></div>
-            <div class="create-field"><span>上/下架</span><div class="radio-row"><label><input type="radio" name="shelfState" checked /> 上架</label><label><input type="radio" name="shelfState" /> 下架</label></div></div>
+            <div class="create-field"><span>上/下架</span><div class="radio-row"><label><input type="radio" name="shelfState" value="ON_SHELF" checked /> 上架</label><label><input type="radio" name="shelfState" value="OFF_SHELF" /> 下架</label></div></div>
           </div>
         </section>
 
         <footer class="create-product-footer">
           <button type="button" data-page="hqProducts">取消</button>
-          <button type="button" class="publish-product">确认发布商品</button>
+          <button type="submit" class="publish-product">确认发布商品</button>
         </footer>
       </form>
     </div>
@@ -645,13 +1533,13 @@ function renderSingleCreateProductPage() {
         <nav><button class="active">基本信息</button><button>商品详情</button><button>售卖信息</button><button>高级设置</button></nav>
       </section>
 
-      <form class="create-product-form">
+      <form class="create-product-form" id="singleProductForm">
         <section class="create-form-section single-basic-section">
           <h1>基本信息</h1>
           <label class="create-field required"><span>商品名称</span><div class="counter-input"><input maxlength="45" placeholder="规范命名有利于顾客选购" /><small>0/45</small><p>为了提升顾客购物体验，您填写的商品名称在部分场景可能被精简展示，优化后选购浏览更一目了然，帮助提升商品转化　<button type="button">查看详情</button></p></div></label>
           <label class="create-field required"><span>商品类目</span><div><select><option>请输入类目关键词，例如苹果</option><option>酒水茶饮 ＞ 啤酒</option><option>酒水茶饮 ＞ 白酒</option></select></div></label>
           <label class="create-field required"><span>店内分类</span><div><select><option>请输入或点击选择</option>${categoryGroups.slice(2).map((item) => `<option>${item.name}</option>`).join("")}</select></div></label>
-          <div class="create-field required upload-field"><span>商品图片</span><div><p>图片支持 1:1（1200px × 1200px），最多上传10张，拖拽可调整图片顺序</p><button class="upload-box" type="button" aria-label="添加商品图片">＋</button></div></div>
+          <div class="create-field required upload-field"><span>商品图片</span><div><p>图片支持 1:1（1200px × 1200px），最多上传10张</p><button class="upload-box single-main-image-picker" type="button" aria-label="添加商品图片">＋</button><input name="singleMainImages" type="file" accept="image/*" multiple hidden /><div class="upload-image-list single-main-image-list"></div></div></div>
           <div class="create-field upload-field single-video-field"><span>封面视频</span><div><p>1. 视频尺寸建议为1:1、3:4、16:9，支持上传200MB以内 mp4等格式视频。<br />2. 封面视频可使顾客更好地了解商品，进而提升商品销量</p><button class="upload-box" type="button" aria-label="上传封面视频">＋<small>上传视频</small></button></div></div>
         </section>
 
@@ -660,7 +1548,7 @@ function renderSingleCreateProductPage() {
           <label class="create-field"><span>商品卖点</span><div class="counter-input"><input maxlength="15" placeholder="15字以内突出商品卖点" /><small>0/15</small></div></label>
           <div class="create-field"><span>卖点展示期</span><div class="radio-row"><label><input type="radio" name="singlePointTime" checked /> 全时段展示</label><label><input type="radio" name="singlePointTime" /> 指定时间段展示</label></div></div>
           <label class="create-field"><span>文字详情</span><div class="counter-input textarea-input"><textarea maxlength="200" placeholder="请填写商品的详细介绍，200字以内"></textarea><small>0/200</small></div></label>
-          <div class="create-field image-detail-field"><span>图片详情</span><div><p>建议图片宽度≥640像素、高度≤50000像素；单张图片20M以内，最多可上传40张。</p><div class="detail-image-editor"><button type="button">＋ 上传图片</button></div></div></div>
+          <div class="create-field upload-field image-detail-field"><span>商品详情图</span><div><p>最多上传40张图片</p><button class="upload-box single-detail-image-picker" type="button" aria-label="添加商品详情图">＋</button><input name="singleDetailImages" type="file" accept="image/*" multiple hidden /><div class="upload-image-list single-detail-image-list"></div></div></div>
         </section>
 
         <section class="create-form-section single-sale-section">
@@ -1000,13 +1888,9 @@ function openCategoryModal(type) {
 }
 
 function filteredProducts() {
-  return products
-    .map((product, index) => ({ product, index, taxonomy: productTaxonomy[index] }))
-    .filter(({ taxonomy }) => {
-      if (state.primaryCategory === "全部") return true;
-      if (taxonomy[0] !== state.primaryCategory) return false;
-      return !state.secondaryCategory || taxonomy[1] === state.secondaryCategory;
-    });
+  // 分类切换后 products 已经是后端按 category_id 筛选的结果，
+  // 这里不能再使用旧 Mock 的数组下标关系进行二次过滤。
+  return products.map((product, index) => ({ product, index }));
 }
 
 function renderProductRows() {
@@ -1024,19 +1908,20 @@ function renderProductRows() {
         </div>
       </td>
       <td>条形码：-${"<br />"}店内码/货号： ${product[1]}</td>
-      <td><strong>${product[3]}</strong><br /><small>50%</small></td>
+      <td><button class="product-store-link" type="button" data-product-stores="${product[8]?.product_id || product[8]?.sku_id || ""}"><strong>${product[3]}</strong><small>${product[8]?.total_store_count ? Math.round((product[8].related_store_count / product[8].total_store_count) * 100) : 0}%</small></button></td>
       <td>${product[2]}</td>
-      <td><strong>${product[4]}</strong><br /><small>100%</small></td>
-      <td><strong>${product[5]}</strong><br /><small>${product[5] === "0/1" ? "0%" : "100%"}</small></td>
-      <td><strong>${product[6]}</strong><br /><small>${product[6] === "0/1" ? "0%" : "50%"}</small></td>
+      <td><strong>${product[4]}</strong><br /><small>${product[8]?.related_store_count ? Math.round((product[8].price_consistent_store_count / product[8].related_store_count) * 100) : 0}%</small></td>
+      <td><strong>${product[5]}</strong><br /><small>${product[8]?.related_store_count ? Math.round((product[8].on_shelf_store_count / product[8].related_store_count) * 100) : 0}%</small></td>
+      <td><strong>${product[6]}</strong><br /><small>${product[8]?.related_store_count ? Math.round((product[8].in_stock_store_count / product[8].related_store_count) * 100) : 0}%</small></td>
       <td>${product[7]}<br />13:32:13</td>
-      <td class="row-actions"><button>编辑</button><button>设置库存</button><button>上架</button><button>下架</button><button>删除</button></td>
+      <td class="row-actions"><button data-edit-hq-product="${product[8]?.product_id || product[8]?.sku_id || ""}">编辑</button><button>设置库存</button><button>上架</button><button>下架</button><button>删除</button></td>
     </tr>
   `).join("");
 }
 
 function renderProductTable() {
-  const visibleCount = filteredProducts().length;
+  const pagination = apiState.hqProducts?.pagination || { page: 1, total_pages: 1, total: products.length };
+  const visibleCount = pagination.total || 0;
   return `
     <section class="product-list-card">
       <div class="batch-row">
@@ -1069,16 +1954,12 @@ function renderProductTable() {
       </table>
       <div class="table-scrollbar"><span></span></div>
       <div class="pagination">
-        <select><option>50 条/页</option><option>20 条/页</option><option>100 条/页</option></select>
-        <button disabled>‹</button>
-        <button class="active">1</button>
-        <button>2</button>
-        <button>3</button>
-        <button>4</button>
-        <button>5</button>
-        <span>...</span>
-        <button>15</button>
-        <button>›</button>
+        <span>共 ${pagination.total || 0} 条数据</span>
+        <select data-hq-product-page-size><option value="10" ${state.productPageSize === 10 ? "selected" : ""}>10 条/页</option><option value="20" ${state.productPageSize === 20 ? "selected" : ""}>20 条/页</option><option value="50" ${state.productPageSize === 50 ? "selected" : ""}>50 条/页</option></select>
+        <button data-hq-product-page="${pagination.page - 1}" ${pagination.page <= 1 ? "disabled" : ""}>‹</button>
+        <button class="active">${pagination.page || 1}</button>
+        <span>/ ${Math.max(1, pagination.total_pages || 1)}</span>
+        <button data-hq-product-page="${pagination.page + 1}" ${pagination.page >= pagination.total_pages ? "disabled" : ""}>›</button>
       </div>
     </section>
   `;
@@ -1184,6 +2065,17 @@ function renderManageStoreCategoriesPage() {
 }
 
 function renderStoreProductsPage() {
+  const result = apiState.managedStoreProducts || {};
+  const summary = result.summary || {};
+  const storeItems = result.stores || [];
+  const productItems = result.list || [];
+  const pagination = result.pagination || { page: 1, total: 0, total_pages: 1 };
+  const statuses = [
+    ["ALL", "全部", summary.total || 0],
+    ["SELLING", "售卖中", summary.selling || 0],
+    ["SOLD_OUT", "已售罄", summary.sold_out || 0],
+    ["OFF_SHELF", "已下架", summary.off_shelf || 0],
+  ];
   return `
     <div class="admin-page store-product-page">
       <section class="simple-head">
@@ -1203,27 +2095,41 @@ function renderStoreProductsPage() {
       <div class="store-product-layout">
         <aside class="store-list-panel">
           <div class="store-list-head">门店列表⌄ <button>收起</button></div>
-          <button class="store-list-item active"><strong>全部门店 2</strong></button>
-          <button class="store-list-item"><strong>酒局急送（马连道店）</strong><small>门店ID：28053604<br />北京市｜首次上线：2025.05.29</small></button>
-          <button class="store-list-item"><strong>酒局急送（丰北店）</strong><small>门店ID：6853711<br />北京市｜首次上线：2019.09.04</small></button>
+          <button class="store-list-item ${state.managedStoreId ? "" : "active"}" data-managed-store-id=""><strong>全部门店 ${storeItems.length}</strong></button>
+          ${storeItems.map((store) => `
+            <button class="store-list-item ${state.managedStoreId === store.store_id ? "active" : ""}" data-managed-store-id="${store.store_id}">
+              <strong>${store.store_name || store.store_id}</strong>
+              <small>门店ID：${store.store_id}<br />${store.city_name || ""}${store.first_online_at ? `｜首次上线：${formatDate(store.first_online_at)}` : ""}</small>
+            </button>
+          `).join("")}
         </aside>
         <section class="store-product-table">
           <div class="status-tabs">
-            <button class="active">全部 <strong>1104</strong></button><button>售卖中 428</button><button>已售罄 <em>540</em></button><button>已下架 136</button>
+            ${statuses.map(([value, label, count]) => `<button class="${state.managedProductStatus === value ? "active" : ""}" data-managed-product-status="${value}">${label} <strong class="${value === "SOLD_OUT" ? "danger" : ""}">${count}</strong></button>`).join("")}
           </div>
           <table class="ops-table">
             <thead><tr><th>商品信息</th><th>所属门店</th><th>店内分类</th><th>条形码/店内码/货号</th><th>价格↕</th><th>月售↕</th><th>库存</th><th>起购数</th><th>创建时间</th><th>操作</th></tr></thead>
-            <tbody>${products.slice(0, 10).map((product, index) => `
+            <tbody>${productItems.map((product, index) => {
+              const specification = product.specifications?.[0] || {};
+              return `
               <tr>
-                <td><div class="product-info"><div class="product-thumb ${index % 5 === 0 ? "blue" : index % 5 === 1 ? "red" : index % 5 === 2 ? "green" : "brown"}"></div><strong>${product[0]}</strong></div></td>
-                <td>酒局急送（丰北店）<br /><small>门店id：6853711</small></td>
-                <td>${index % 2 ? "套餐嗨啤>顺滑白啤A" : "调酒DIY>聚会畅饮套餐"}</td>
-                <td>条形码：${product[1]}<br />店内码/货号：${product[1]}</td>
-                <td>${product[2]}</td><td>0</td><td><em class="danger">${index % 3 === 0 ? 0 : index}</em></td><td>1</td><td>2026.07.23<br />15:12</td>
-                <td class="link-actions"><button>${index ? "下架" : "上架"}</button><button>删除</button></td>
+                <td><div class="product-info">${product.main_image_url ? `<img class="product-thumb" src="${product.main_image_url}" alt="" />` : `<div class="product-thumb ${index % 5 === 0 ? "blue" : index % 5 === 1 ? "red" : index % 5 === 2 ? "green" : "brown"}"></div>`}<strong>${product.name || "-"}</strong></div></td>
+                <td>${product.store?.store_name || product.store_id || "-"}<br /><small>门店ID：${product.store?.store_id || product.store_id || "-"}</small></td>
+                <td>${product.store_category?.name || "未分类"}</td>
+                <td>条形码：${product.barcode || "-"}<br />店内码/货号：${specification.internal_code || "-"}</td>
+                <td>${formatMoney(product.price)}</td><td>0</td><td><em class="${Number(product.stock || 0) <= 0 ? "danger" : ""}">${product.stock || 0}</em></td><td>${specification.minimum_purchase_quantity || 1}</td><td>${formatDate(product.created_at) || "-"}</td>
+                <td class="link-actions"><button>${product.status === "ON_SHELF" ? "下架" : "上架"}</button><button>删除</button></td>
               </tr>
-            `).join("")}</tbody>
+            `}).join("")}</tbody>
           </table>
+          ${productItems.length ? "" : `<div class="empty-state"><strong>暂无相关商品</strong><span>当前筛选条件下没有商品</span></div>`}
+          <div class="single-product-pagination">
+            <span>共 ${pagination.total || 0} 条数据</span>
+            <select data-managed-product-page-size><option value="10" ${state.managedProductPageSize === 10 ? "selected" : ""}>10 条/页</option><option value="20" ${state.managedProductPageSize === 20 ? "selected" : ""}>20 条/页</option><option value="50" ${state.managedProductPageSize === 50 ? "selected" : ""}>50 条/页</option></select>
+            <button data-managed-product-page="${Math.max(1, pagination.page - 1)}" ${pagination.page <= 1 ? "disabled" : ""}>‹</button>
+            <strong>${pagination.page || 1} / ${pagination.total_pages || 1}</strong>
+            <button data-managed-product-page="${Math.min(pagination.total_pages || 1, pagination.page + 1)}" ${pagination.page >= (pagination.total_pages || 1) ? "disabled" : ""}>›</button>
+          </div>
         </section>
       </div>
     </div>
@@ -1231,20 +2137,22 @@ function renderStoreProductsPage() {
 }
 
 function renderReviewsPage() {
-  const reviews = [
-    ["脸***~", "2026-07-28", "感谢您对我们产品的关注与支持，您的满意是我们不懈的追求，我们将持续提供更优质的服务和商品，期待与您再次相遇，祝您生活愉快！"],
-    ["脸***~", "2026-07-27", "感谢您的关注与支持！您的满意是我们前进的动力，我们将持续优化服务与商品品质，期待为您提供更优质的购物体验。"],
-    ["A***1", "2026-07-26", "亲爱的顾客，非常感谢您的支持与认可！您的满意是我们最大的动力，我们会继续努力，为您提供优质的服务和商品。"]
-  ];
+  const reviews = apiState.reviews;
+  const summary = apiState.reviewSummary || {};
   return `
     <div class="admin-page review-page ${state.view === "single" ? "single-review-page" : ""}">
       <section class="review-top">
         <div class="review-stats">
           <h1>昨日数据概览</h1>
-          ${["差评数 (1-2星)", "中评数 (3星)", "好评数 (4-5星)", "中差评率"].map((label, index) => `<div><p>${label}</p><strong>${index === 2 ? 1 : index === 3 ? "0.0%" : 0}</strong><span>›</span></div>`).join("")}
+          ${[
+            ["差评数 (1-2星)", summary.bad_count || 0],
+            ["中评数 (3星)", summary.medium_count || 0],
+            ["好评数 (4-5星)", summary.good_count || 0],
+            ["中差评率", `${summary.medium_bad_rate || 0}%`],
+          ].map(([label, value]) => `<div><p>${label}</p><strong>${value}</strong><span>›</span></div>`).join("")}
           <button>历史趋势 ›</button>
         </div>
-        <aside class="review-todo"><h2>待办事项</h2><p>昨日有 0条中差评待回复 <button>去回复</button></p><p>昨日有 0条中差评待申诉 <button>去申诉</button></p></aside>
+        <aside class="review-todo"><h2>待办事项</h2><p>昨日有 ${summary.pending_reply_count || 0}条中差评待回复 <button>去回复</button></p><p>昨日有 ${summary.pending_appeal_count || 0}条中差评待申诉 <button>去申诉</button></p></aside>
       </section>
       <section class="review-main">
         <nav class="page-tabs"><button class="active">评价明细</button><button>评价分析</button><button>评价申诉</button><button>规则帮助</button></nav>
@@ -1253,13 +2161,13 @@ function renderReviewsPage() {
           <div class="filter-tail"><button>展开⌄</button><button class="outline-btn">重置</button></div>
         </div>
         <div class="review-list">
-          <div class="review-batch"><label><input type="checkbox" /> 全选本页（0/0条）</label><button>批量回复</button><span>下载全部评价（共21条）</span></div>
+          <div class="review-batch"><label><input type="checkbox" /> 全选本页（0/${reviews.length}条）</label><button>批量回复</button><span>下载全部评价（共${summary.total_review_count || reviews.length}条）</span></div>
           ${reviews.map((review) => `
             <article class="review-item">
               <label><input type="checkbox" /></label>
-              <div class="stars">★★★★★ <span>总分 5.0　商品品质 5.0　包装 5.0　配送 满意</span></div>
-              <p class="review-meta">👍 【整箱】燕京啤酒 德式原浆白啤12°P冰镇啤酒 500ml*12罐/箱 <span>${review[0]} ｜ ${review[1]} ｜ 酒局急送（慈云寺店）</span></p>
-              <p class="merchant-reply"><strong>商家回复(当天)</strong> ${review[2]}</p>
+              <div class="stars">★★★★★ <span>总分 ${review.ratings?.total || 0}　商品品质 ${review.ratings?.product || 0}　包装 ${review.ratings?.packaging || 0}　配送 ${review.ratings?.delivery || 0}</span></div>
+              <p class="review-meta">👍 ${review.product?.name || ""} <span>${review.customer?.masked_name || "用户"} ｜ ${formatDate(review.created_at)} ｜ ${review.store?.store_name || ""}</span></p>
+              <p class="merchant-reply"><strong>商家回复</strong> ${review.merchant_reply?.content || "暂未回复"}</p>
               <button>修改回复</button>${state.view === "single" ? "<button>发券</button>" : ""}<button>申诉</button>
             </article>
           `).join("")}
@@ -1404,7 +2312,9 @@ function renderPage() {
   const pages = {
     hqProducts: renderHqProductsPage,
     createProduct: renderCreateProductPage,
+    editProduct: () => renderEditProductPage(),
     singleCreateProduct: renderSingleCreateProductPage,
+    singleEditProduct: () => renderEditProductPage({ singleStore: true }),
     batchCreateProduct: renderBatchCreateProductPage,
     singleBatchCreateProduct: renderSingleBatchCreateProductPage,
     singleProducts: renderSingleProductListPage,
@@ -1442,4 +2352,17 @@ function renderHome() {
   bindInteractions();
 }
 
-renderLogin();
+async function startApp() {
+  if (!restoreSession()) {
+    renderLogin();
+    return;
+  }
+  try {
+    await loadApiData();
+    renderHome();
+  } catch {
+    renderLogin();
+  }
+}
+
+startApp();

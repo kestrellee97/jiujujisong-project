@@ -71,7 +71,7 @@
     </view>
     <block wx:for="{{order.items}}" wx:key="skuId">
       <view class="sku-row">
-        <image wx:if="{{item.mainImage || item.image || item.coverImage}}" class="sku-image" src="{{item.mainImage || item.image || item.coverImage}}" mode="aspectFill" />
+        <image wx:if="{{item.image}}" class="sku-image" src="{{item.image}}" mode="aspectFill" />
         <jj-bottle wx:else category="酒" tone="amber" size="{{76}}" />
         <view class="sku-main">
           <view class="sku-name ellipsis">{{item.name}}</view>

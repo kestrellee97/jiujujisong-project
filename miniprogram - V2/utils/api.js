@@ -1,4 +1,4 @@
-// C 端 miniprogram api.js —— 仅含购物链路 6 页面（index / member-center / order-list /
+﻿// C 端 miniprogram api.js —— 仅含购物链路 6 页面（index / member-center / order-list /
 // order-detail / aftersale / aftersale-list）所需端点。ops/dispatch/risk/marketing-admin
 // 端点已剥离到 admin-miniprogram/utils/api.js（M9.1 + M9.2）。
 import {
@@ -179,6 +179,106 @@ function request(url, method, data) {
   return requestByHttp({ url, method, data, actor });
 }
 
+function unwrapData(res) {
+  if (res && typeof res === "object" && res.data && typeof res.data === "object") {
+    return res.data;
+  }
+  return res || {};
+}
+
+function toSnakeOrderItem(item = {}) {
+  return {
+    sku_id: item.sku_id || item.skuId || item.id || "",
+    qty: Number(item.qty || item.quantity || 1),
+    activity_id: item.activity_id || item.activityId || "",
+    coupon_id: item.coupon_id || item.couponId || ""
+  };
+}
+
+function normalizeOrderPayload(payload = {}) {
+  const orderCouponIds = Array.isArray(payload.order_coupon_ids)
+    ? payload.order_coupon_ids
+    : Array.isArray(payload.orderCouponIds)
+      ? payload.orderCouponIds
+      : Array.isArray(payload.couponIds)
+        ? payload.couponIds
+        : [];
+  const couponCode = String(payload.couponCode || payload.coupon_code || "").trim();
+  const items = Array.isArray(payload.items) ? payload.items.map((item) => toSnakeOrderItem(item)) : [];
+  return {
+    ...payload,
+    quote_id: payload.quote_id || payload.quoteId || "",
+    address_id: payload.address_id || payload.addressId || "",
+    items,
+    order_coupon_ids: couponCode ? [...orderCouponIds, couponCode] : orderCouponIds,
+    delivery_mode: payload.delivery_mode || payload.deliveryMode || "DELIVERY",
+    remark: payload.remark || ""
+  };
+}
+
+function normalizeCreatedOrderResponse(res = {}) {
+  const data = unwrapData(res);
+  const order = data.order || res.order || {};
+  const orderId = data.order_id || data.orderId || order.order_id || order.orderId || "";
+  const normalizedOrder = {
+    ...order,
+    ...data,
+    orderId,
+    order_id: orderId,
+    subOrders: data.sub_orders || data.subOrders || order.subOrders || [],
+    sub_orders: data.sub_orders || data.subOrders || order.sub_orders || [],
+    paymentStatus: data.payment_status || data.paymentStatus || order.paymentStatus || "",
+    payment_status: data.payment_status || data.paymentStatus || order.payment_status || "",
+    paymentStatusLabel: data.payment_status_label || data.paymentStatusLabel || order.paymentStatusLabel || "",
+    payment_status_label: data.payment_status_label || data.paymentStatusLabel || order.payment_status_label || "",
+    payableAmount: data.payable_amount ?? data.payableAmount ?? order.payableAmount ?? 0,
+    payable_amount: data.payable_amount ?? data.payableAmount ?? order.payable_amount ?? 0,
+    payableAmountCents: data.payable_amount_cents ?? data.payableAmountCents ?? order.payableAmountCents ?? 0,
+    payable_amount_cents: data.payable_amount_cents ?? data.payableAmountCents ?? order.payable_amount_cents ?? 0
+  };
+  return {
+    ...res,
+    ...data,
+    order: normalizedOrder,
+    orderId,
+    order_id: orderId
+  };
+}
+
+function normalizePaymentResponse(res = {}) {
+  const data = unwrapData(res);
+  const payment = data.payment || res.payment || {};
+  const payParams = data.pay_params || data.payParams || payment.payParams || payment.pay_params || {};
+  return {
+    ...res,
+    ...data,
+    payment: {
+      ...payment,
+      paymentOrderId: data.payment_order_id || data.paymentOrderId || payment.paymentOrderId || "",
+      payment_order_id: data.payment_order_id || data.paymentOrderId || payment.payment_order_id || "",
+      paymentStatus: data.payment_status || data.paymentStatus || payment.paymentStatus || "",
+      payment_status: data.payment_status || data.paymentStatus || payment.payment_status || "",
+      payParams,
+      pay_params: payParams
+    }
+  };
+}
+
+function normalizePaymentStatusResponse(res = {}) {
+  const data = unwrapData(res);
+  return {
+    ...res,
+    ...data,
+    orderId: data.order_id || data.orderId || res.orderId || "",
+    order_id: data.order_id || data.orderId || res.order_id || "",
+    paymentStatus: data.payment_status || data.paymentStatus || res.paymentStatus || "",
+    payment_status: data.payment_status || data.paymentStatus || res.payment_status || "",
+    paymentStatusLabel: data.payment_status_label || data.paymentStatusLabel || res.paymentStatusLabel || "",
+    payment_status_label: data.payment_status_label || data.paymentStatusLabel || res.payment_status_label || "",
+    paid: Boolean(data.paid || res.paid)
+  };
+}
+
 function requestByHttp({ url, method, data, actor }) {
   const targetUrl = `${getBaseUrl()}${url}`;
   logApiStep(`${method} ${url}`, "http:target", { targetUrl });
@@ -198,7 +298,9 @@ function requestByHttp({ url, method, data, actor }) {
           resolve(normalizeResponseAssets(res.data));
           return;
         }
-        reject(res.data || { message: "请求失败" });
+        const errorBody = res.data || { message: "request failed" };
+        const detail = errorBody && typeof errorBody.detail === "object" ? errorBody.detail : {};
+        reject({ ...errorBody, ...detail, statusCode: res.statusCode });
       },
       fail: (err) => {
         logApiStep(`${method} ${url}`, "http:fail", err);
@@ -221,7 +323,9 @@ function requestByFullUrl(url, method = "GET", data = {}) {
           resolve(normalizeResponseAssets(res.data));
           return;
         }
-        reject(res.data || { message: "请求失败" });
+        const errorBody = res.data || { message: "request failed" };
+        const detail = errorBody && typeof errorBody.detail === "object" ? errorBody.detail : {};
+        reject({ ...errorBody, ...detail, statusCode: res.statusCode });
       },
       fail: (err) => {
         logApiStep(`${method} ${url}`, "http:fail", err);
@@ -335,7 +439,7 @@ async function requestByCloudContainer({ url, method, data, actor }) {
   if (Number(res.statusCode) >= 200 && Number(res.statusCode) < 300) {
     return normalizeResponseAssets(res.data);
   }
-  throw res.data || { message: "云托管请求失败", statusCode: res.statusCode };
+  throw { ...(res.data || { message: "云托管请求失败" }), statusCode: res.statusCode };
 }
 
 export function matchWarehouse(lat, lng) {
@@ -452,11 +556,23 @@ export function getCatalog(params = {}) {
   const input = typeof params === "string" ? { warehouseId: params } : params || {};
   const query = new URLSearchParams();
   if (input.keyword) query.set("keyword", input.keyword);
-  if (input.categoryId) query.set("categoryId", input.categoryId);
-  if (input.secondaryCategoryId) query.set("secondaryCategoryId", input.secondaryCategoryId);
-  if (input.limit) query.set("limit", String(input.limit));
+  if (input.category_id || input.categoryId) query.set("category_id", input.category_id || input.categoryId);
+  if (input.secondary_category_id || input.secondaryCategoryId) query.set("secondary_category_id", input.secondary_category_id || input.secondaryCategoryId);
+  if (input.store_id || input.storeId) query.set("store_id", input.store_id || input.storeId);
+  if (input.page) query.set("page", String(input.page));
+  if (input.page_size || input.pageSize) query.set("page_size", String(input.page_size || input.pageSize));
+  if (input.limit) query.set("page_size", String(input.limit));
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return request(`/api/customer/v2/catalog${suffix}`, "GET");
+  return request(`/api/customer/v2/products${suffix}`, "GET").then((res) => {
+    const data = unwrapData(res);
+    const items = data.items || data.list || res.items || [];
+    return {
+      ...res,
+      items,
+      list: items,
+      categories: data.categories || res.categories || []
+    };
+  });
 }
 
 export function getShopHome(lat = "", lng = "") {
@@ -489,10 +605,12 @@ export async function getProductDetail(skuId, warehouseId = "") {
   if (input.lat) query.set("lat", String(input.lat));
   if (input.lng) query.set("lng", String(input.lng));
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  const res = await request(`/api/customer/v2/product/${encodeURIComponent(skuId)}${suffix}`, "GET");
+  const res = await request(`/api/customer/v2/products/${encodeURIComponent(skuId)}${suffix}`, "GET");
+  const data = unwrapData(res);
   return {
     ...res,
-    item: res.goods || res.item || null
+    item: data || res.goods || res.item || null,
+    goods: data || res.goods || res.item || null
   };
 }
 
@@ -515,27 +633,27 @@ export function createProductReview(payload) {
 
 export function previewOrder(payload) {
   if (USE_MOCK_API) return callMockApi("previewOrder", mockApi.reserveOrder, payload);
-  return request("/api/customer/v2/order/preview", "POST", payload);
+  return request("/api/customer/v2/order/quote", "POST", normalizeOrderPayload(payload));
 }
 
 export function validateOrderCoupons(payload) {
   if (USE_MOCK_API) return Promise.resolve({ ok: true, availableCoupons: [], unavailableCoupons: [], bestCoupon: null });
-  return request("/api/customer/v2/order/coupons/validate", "POST", payload);
+  return request("/api/customer/v2/order/available-coupons", "POST", normalizeOrderPayload(payload));
 }
 
 export function reserveOrder(payload) {
   if (USE_MOCK_API) return callMockApi("reserveOrder", mockApi.reserveOrder, payload);
-  return request("/api/customer/v2/order/reserve", "POST", payload);
+  return request("/api/customer/v2/order/reserve", "POST", normalizeOrderPayload(payload));
 }
 
 export function createOrder(payload) {
   if (USE_MOCK_API) return callMockApi("createOrder", mockApi.createOrder, payload);
-  return request("/api/customer/v2/order/create", "POST", payload);
+  return request("/api/customer/v2/order/create", "POST", normalizeOrderPayload(payload)).then(normalizeCreatedOrderResponse);
 }
 
 export function createDraftOrder(payload) {
   if (USE_MOCK_API) return callMockApi("createDraftOrder", mockApi.createOrder, payload);
-  return request("/api/customer/v2/order/draft", "POST", payload);
+  return request("/api/customer/v2/order/draft", "POST", normalizeOrderPayload(payload));
 }
 
 function createClientRequestId(prefix = "order") {
@@ -592,7 +710,12 @@ export async function submitReservedOrderLegacy(payload = {}) {
 
 export function getOrderDetail(orderId) {
   if (USE_MOCK_API) return callMockApi("getOrderDetail", mockApi.getOrderDetail, orderId);
-  return request(`/api/customer/v2/order/${encodeURIComponent(orderId)}`, "GET");
+  return request(`/api/customer/v2/order/${encodeURIComponent(orderId)}`, "GET").then((res) => {
+    const data = unwrapData(res);
+    const order = data.order || res.order || {};
+    const normalized = normalizeCreatedOrderResponse({ ...res, ...data, order }).order;
+    return { ...res, ...data, order: normalized };
+  });
 }
 
 export function getOrderAddressOptions(orderId) {
@@ -615,24 +738,47 @@ export function listOrderItems(params = {}) {
     query.set("limit", String(params.limit));
   }
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return request(`/api/customer/v2/orders${suffix}`, "GET");
+  return request(`/api/customer/v2/orders${suffix}`, "GET").then((res) => {
+    const data = unwrapData(res);
+    const orders = data.orders || data.list || res.orders || [];
+    const normalizedOrders = orders.map((order) => normalizeCreatedOrderResponse({ order }).order);
+    return {
+      ...res,
+      ...data,
+      orders: normalizedOrders,
+      list: normalizedOrders
+    };
+  });
 }
 
 export function payOrder(orderId, options = {}) {
   if (USE_MOCK_API) return callMockApi("payOrder", mockApi.payOrder, orderId);
   const actor = getActorContext();
-  return request("/api/customer/v2/order/pay", "POST", {
+  const clientRequestId = options.clientRequestId || createClientRequestId("pay");
+  const payload = {
+    order_id: orderId,
     orderId,
     openid: options.openid || actor.operator,
-    clientRequestId: options.clientRequestId || createClientRequestId("pay")
-  });
+    client_request_id: clientRequestId,
+    clientRequestId
+  };
+  return request("/api/customer/v2/order/pay", "POST", payload).then(normalizePaymentResponse);
 }
 
 export function getOrderPaymentStatus(orderId) {
   if (USE_MOCK_API) {
     return Promise.resolve({ ok: true, orderId, orderStatus: "PAID", paymentStatus: "SUCCESS" });
   }
-  return request(`/api/customer/v2/order/payment-status?orderId=${encodeURIComponent(orderId)}`, "GET");
+  return request(`/api/payment/wechat/order/status?order_id=${encodeURIComponent(orderId)}`, "GET")
+    .catch((err) => {
+      const statusCode = Number(err?.statusCode || err?.code || 0);
+      const detailCode = String(err?.detail?.code || err?.code || "");
+      if (statusCode !== 404 && detailCode !== "404") {
+        throw err;
+      }
+      return request(`/api/customer/v2/order/payment-status?orderId=${encodeURIComponent(orderId)}`, "GET");
+    })
+    .then(normalizePaymentStatusResponse);
 }
 
 export function getWechatPaymentParams(orderId) {
@@ -652,7 +798,7 @@ export function cancelOrder(orderId, reason = "USER_CANCELLED") {
 
 export function confirmReceipt(orderId) {
   if (USE_MOCK_API) return callMockApi("confirmReceipt", mockApi.noopSuccess, { orderId });
-  return request("/api/customer/v2/order/confirm-receipt", "POST", { orderId });
+  return request(`/api/customer/v2/orders/${encodeURIComponent(orderId)}/confirm-receipt`, "POST", {});
 }
 
 export function startOrderFulfilling(orderId) {

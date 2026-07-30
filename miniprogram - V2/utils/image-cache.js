@@ -29,8 +29,8 @@ function isNgrokFreeUrl(url = "") {
 function shouldCacheWithHeader(url = "") {
   const text = resolveAssetUrl(url);
   if (!text) return false;
-  if (!isNgrokFreeUrl(text)) return false;
-  return text.includes("/uploads/");
+  if (!text.includes("/uploads/")) return false;
+  return isNgrokFreeUrl(text) || /^http:\/\/(127\.0\.0\.1|localhost|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/i.test(text);
 }
 
 export function cacheImageUrl(url = "") {

@@ -22,20 +22,28 @@ function formatDiscount(price, originalPrice) {
 }
 
 function normalizeProduct(item = {}) {
-  const price = Number(item.salePrice ?? item.price ?? item.effectivePrice ?? 0);
-  const originalPrice = Number(item.originalPrice ?? price);
+  const price = Number(item.sale_price ?? item.salePrice ?? item.price ?? item.effectivePrice ?? 0);
+  const originalPrice = Number(item.original_price ?? item.originalPrice ?? price);
   const categoryText =
     item.categoryText || item.categoryName || item.category || item.categoryId || "酒";
   const availableStock = Number(item.availableStock ?? item.stock ?? 0);
 
   return {
     ...item,
+    skuId: item.skuId || item.sku_id || "",
+    sku_id: item.sku_id || item.skuId || "",
+    productId: item.productId || item.product_id || "",
+    product_id: item.product_id || item.productId || "",
     price,
+    salePrice: price,
+    sale_price: price,
     priceText: toMoney(price),
     originalPrice,
+    original_price: originalPrice,
     originalPriceText: originalPrice > price ? toMoney(originalPrice) : "",
     isFlashSale: Boolean(item.isFlashSale || item.isFlash),
     displayImage:
+      item.main_image_url ||
       item.homeImage ||
       item.homeDisplayImage ||
       item.coverImage ||

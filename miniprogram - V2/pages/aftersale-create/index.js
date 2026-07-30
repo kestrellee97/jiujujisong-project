@@ -45,7 +45,8 @@ function normalizeRefundItems(items = [], selectedMap = {}, completedQtyMap = {}
     const qty = Math.max(0, orderQty - completedAfterSaleQty);
     const lineAmount = toMoney(item.lineAmount || 0);
     const actualLineAmount = toMoney(item.actualLinePaidAmount ?? lineAmount);
-    const unitPrice = toMoney(item.actualUnitPaidAmount ?? (orderQty > 0 ? actualLineAmount / orderQty : item.price || 0));
+    const fallbackUnitPrice = orderQty > 0 ? actualLineAmount / orderQty : (item.price || 0);
+    const unitPrice = toMoney(item.actualUnitPaidAmount != null ? item.actualUnitPaidAmount : fallbackUnitPrice);
     const originalUnitPrice = toMoney(orderQty > 0 ? lineAmount / orderQty : item.price || 0);
     const deliveryFeeShareAmount = toMoney(item.deliveryFeeShareAmount || 0);
     const selectedQty = Math.max(0, Math.min(qty, Number(selectedMap[skuId] || 0)));

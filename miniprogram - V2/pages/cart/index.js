@@ -13,16 +13,23 @@ function resolveProductTone(product = {}) {
 }
 
 function normalizeProduct(product = {}, qty = 0) {
-  const price = Number(product.salePrice ?? product.price ?? product.effectivePrice ?? 0);
+  const price = Number(product.sale_price ?? product.salePrice ?? product.price ?? product.effectivePrice ?? 0);
   const availableStock = Number(product.availableStock || product.stock || 0);
   const safeQty = Math.max(0, Math.min(Number(qty || 0), availableStock));
   return {
     ...product,
+    skuId: product.skuId || product.sku_id || "",
+    sku_id: product.sku_id || product.skuId || "",
+    productId: product.productId || product.product_id || "",
+    product_id: product.product_id || product.productId || "",
     price,
+    salePrice: price,
+    sale_price: price,
     availableStock,
     qty: safeQty,
     lineAmount: price * safeQty,
     displayImage:
+      product.main_image_url ||
       product.homeImage ||
       product.homeDisplayImage ||
       product.coverImage ||

@@ -13,39 +13,119 @@ function resolveCategoryTone(category) {
   return "amber";
 }
 
+function isMeaningfulParamValue(value) {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") {
+    const text = value.trim();
+    return Boolean(text && text !== "{}" && text !== "[]" && text.toLowerCase() !== "null" && text.toLowerCase() !== "undefined");
+  }
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "object") return Object.keys(value).length > 0;
+  return true;
+}
+
+function formatParamValue(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) {
+    return value.filter(isMeaningfulParamValue).map(formatParamValue).filter(Boolean).join("、");
+  }
+  return "";
+}
+
+function parseParameterSource(source) {
+  if (!isMeaningfulParamValue(source)) return [];
+  if (typeof source === "string") {
+    const text = source.trim();
+    if (!text.startsWith("{") && !text.startsWith("[")) return [];
+    try {
+      return parseParameterSource(JSON.parse(text));
+    } catch (_err) {
+      return [];
+    }
+  }
+  if (Array.isArray(source)) {
+    return source
+      .map((item) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+        const name = String(item.name || item.label || item.key || item.param_name || "").trim();
+        const value = formatParamValue(item.value ?? item.param_value ?? item.text);
+        return name && value ? { name, value } : null;
+      })
+      .filter(Boolean);
+  }
+  if (typeof source === "object") {
+    return Object.keys(source)
+      .map((key) => {
+        const name = String(key || "").trim();
+        const value = formatParamValue(source[key]);
+        return name && value ? { name, value } : null;
+      })
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function normalizeParameters(merged = {}) {
+  const sources = [
+    merged.parameters,
+    merged.attributes,
+    merged.product_parameters,
+    merged.productParameters,
+    merged.spec_params,
+    merged.specParams
+  ];
+  for (const source of sources) {
+    const rows = parseParameterSource(source);
+    if (rows.length > 0) return rows;
+  }
+  return [];
+}
+
 function normalizeProductDetail(item = {}, detail = {}, recommendations = []) {
   const merged = {
     ...item,
     ...(detail || {})
   };
-  const price = Number(merged.salePrice ?? merged.price ?? merged.effectivePrice ?? 0);
-  const originalPrice = Number(merged.originalPrice ?? price);
+  const store = merged.store || merged.nearestStockStore || {};
+  const price = Number(merged.sale_price ?? merged.salePrice ?? merged.price ?? merged.effectivePrice ?? 0);
+  const originalPrice = Number(merged.original_price ?? merged.originalPrice ?? price);
   const images =
-    Array.isArray(merged.images) && merged.images.length > 0
+    Array.isArray(merged.main_images) && merged.main_images.length > 0
+      ? merged.main_images
+      : Array.isArray(merged.images) && merged.images.length > 0
       ? merged.images
-      : [merged.mainImage || merged.coverImage || merged.image].filter(Boolean);
-  const mainImage = merged.mainImage || images[0] || "";
+      : [merged.main_image_url || merged.mainImage || merged.coverImage || merged.image].filter(Boolean);
+  const mainImage = merged.main_image_url || merged.mainImage || images[0] || "";
   return {
     ...merged,
+    skuId: merged.skuId || merged.sku_id || "",
+    sku_id: merged.sku_id || merged.skuId || "",
+    productId: merged.productId || merged.product_id || "",
+    product_id: merged.product_id || merged.productId || "",
+    specName: merged.specName || merged.spec_name || "",
     price,
     salePrice: price,
+    sale_price: price,
     priceText: Number(price.toFixed(2)).toString(),
     originalPrice,
+    original_price: originalPrice,
     originalPriceText: originalPrice > price ? Number(originalPrice.toFixed(2)).toString() : "",
     isFlashSale: Boolean(merged.isFlashSale),
     mainImage,
     images,
-    detailImages: Array.isArray(merged.detailImages) ? merged.detailImages : [],
+    detailImages: Array.isArray(merged.detail_images) ? merged.detail_images : Array.isArray(merged.detailImages) ? merged.detailImages : [],
     sellingPoints: Array.isArray(merged.sellingPoints) ? merged.sellingPoints : [],
     serviceTags: Array.isArray(merged.serviceTags) ? merged.serviceTags : [],
     details: Array.isArray(merged.details) ? merged.details : [],
-    parameters: Array.isArray(merged.parameters) ? merged.parameters : [],
+    parameters: normalizeParameters(merged),
     recommendations: Array.isArray(recommendations) ? recommendations : [],
-    nearestStockStore: merged.nearestStockStore || null,
-    nearestStockStoreName: merged.nearestStockStoreName || merged.nearestStockStore?.storeName || "",
-    displayStoreName: merged.nearestStockStoreName || merged.nearestStockStore?.storeName || "暂无匹配店铺",
+    nearestStockStore: store || null,
+    nearestStockStoreName: merged.nearestStockStoreName || store.storeName || store.store_name || "",
+    displayStoreName: merged.nearestStockStoreName || store.storeName || store.store_name || "暂无匹配店铺",
     bottleTone: resolveCategoryTone(merged.category || merged.categoryId),
-    stockText: Number(merged.availableStock || 0) > 0 ? "有货" : "已售罄"
+    stockText: Number(merged.availableStock || merged.stock || 0) > 0 ? "有货" : "已售罄"
   };
 }
 
@@ -148,7 +228,7 @@ Page({
 
   onTapStoreQualification() {
     const store = this.data.product?.nearestStockStore || {};
-    const storeId = String(store.storeId || store.id || "");
+    const storeId = String(store.storeId || store.store_id || store.id || "");
     if (!storeId) {
       wx.showToast({ title: "暂无店铺资质信息", icon: "none" });
       return;

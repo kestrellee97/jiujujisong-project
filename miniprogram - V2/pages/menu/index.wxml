@@ -14,7 +14,6 @@
 
   <block wx:else>
     <view class="menu-hero">
-      <image class="ice-bg-image" src="/assets/jiuxiaoer-ice-top.jpg" mode="widthFix" />
       <view class="hero-row">
         <view class="back-dot" bindtap="onTapOpenMemberCenter">‹</view>
         <view class="search-wrap">
@@ -74,7 +73,7 @@
           <block wx:for="{{products}}" wx:key="skuId">
             <view class="goods-card" data-sku-id="{{item.skuId}}" bindtap="onTapOpenProduct">
               <view class="goods-cover-wrap">
-                <image wx:if="{{item.displayImage || item.homeImage || item.homeDisplayImage || item.image || item.coverImage || item.mainImage}}" class="goods-image" src="{{item.displayImage || item.homeImage || item.homeDisplayImage || item.image || item.coverImage || item.mainImage}}" mode="aspectFit" />
+                <image wx:if="{{item.displayImage}}" class="goods-image" src="{{item.displayImage}}" mode="aspectFit" />
                 <jj-bottle wx:else category="{{item.categoryText || '酒'}}" tone="{{item.bottleTone}}" size="{{150}}" />
                 <view wx:if="{{item.isFlashSale}}" class="ice-tag">秒杀</view>
               </view>

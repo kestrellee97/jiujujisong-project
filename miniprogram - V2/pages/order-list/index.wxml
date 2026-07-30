@@ -1,6 +1,5 @@
 <view class="page orders-page">
   <view class="order-top">
-    <image class="ice-bg-image" src="/assets/jiuxiaoer-ice-top.jpg" mode="widthFix" />
     <view class="search-bar">
       <view class="search-icon">⌕</view>
       <input class="search-input" placeholder="搜索订单商品/订单号" value="{{searchKeyword}}" bindinput="onInputSearch" />

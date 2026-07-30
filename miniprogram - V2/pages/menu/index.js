@@ -14,8 +14,9 @@ const CATEGORY_OPTIONS = ["全部", "白酒", "啤酒", "红酒", "洋酒", "清
 function buildSelectedItems(products, cartQtyBySku) {
   return products
     .map((product) => ({
-      skuId: product.skuId,
-      qty: Number(cartQtyBySku[product.skuId] || 0)
+      sku_id: product.sku_id || product.skuId,
+      skuId: product.skuId || product.sku_id,
+      qty: Number(cartQtyBySku[product.skuId || product.sku_id] || 0)
     }))
     .filter((item) => item.qty > 0);
 }
@@ -69,25 +70,79 @@ function resolveProductCategory(product = {}) {
   return "白酒";
 }
 
+function pickImageUrl(...values) {
+  for (const value of values) {
+    if (Array.isArray(value)) {
+      const matched = value.find((item) => {
+        if (typeof item === "string") {
+          return item.trim();
+        }
+        if (item && typeof item === "object") {
+          return item.url || item.imageUrl || item.image_url || item.src;
+        }
+        return false;
+      });
+      if (matched && typeof matched === "object") {
+        const url = matched.url || matched.imageUrl || matched.image_url || matched.src;
+        if (typeof url === "string" && url.trim()) {
+          return url.trim();
+        }
+      }
+      if (typeof matched === "string" && matched.trim()) {
+        return matched.trim();
+      }
+      continue;
+    }
+
+    if (value && typeof value === "object") {
+      const url = value.url || value.imageUrl || value.image_url || value.src;
+      if (typeof url === "string" && url.trim()) {
+        return url.trim();
+      }
+      continue;
+    }
+
+    if (typeof value === "string") {
+      const url = value.trim();
+      if (url && url !== "[]" && url !== "[object Object]") {
+        return url;
+      }
+    }
+  }
+  return "";
+}
+
 function normalizeProduct(product = {}) {
-  const availableStock = Number(product.availableStock || 0);
-  const price = Number(product.salePrice ?? product.price ?? product.effectivePrice ?? 0);
-  const originalPrice = Number(product.originalPrice ?? price);
+  const availableStock = Number(product.availableStock ?? product.stock ?? 0);
+  const price = Number(product.sale_price ?? product.salePrice ?? product.price ?? product.effectivePrice ?? 0);
+  const originalPrice = Number(product.original_price ?? product.originalPrice ?? price);
   const stockText = availableStock <= 0 ? "已售罄" : availableStock <= 3 ? `仅剩 ${availableStock} 件` : "现货";
+  const displayImage = pickImageUrl(
+    product.main_image_url,
+    product.mainImageUrl,
+    product.main_images,
+    product.mainImages,
+    product.homeImage,
+    product.homeDisplayImage,
+    product.coverImage,
+    product.image,
+    product.mainImage,
+    product.images
+  );
   return {
     ...product,
+    skuId: product.skuId || product.sku_id || "",
+    sku_id: product.sku_id || product.skuId || "",
+    productId: product.productId || product.product_id || "",
+    product_id: product.product_id || product.productId || "",
     price,
     salePrice: price,
+    sale_price: price,
     originalPrice,
+    original_price: originalPrice,
     originalPriceText: originalPrice > price ? Number(originalPrice.toFixed(2)).toString() : "",
     isFlashSale: Boolean(product.isFlashSale),
-    displayImage:
-      product.homeImage ||
-      product.homeDisplayImage ||
-      product.coverImage ||
-      product.image ||
-      product.mainImage ||
-      "",
+    displayImage,
     categoryText: resolveProductCategory(product),
     bottleTone: resolveProductTone(product),
     stockText,
