@@ -1,16 +1,16 @@
 import {
+  applyAfterSale,
   cancelOrder,
-  completeOrderFulfilling,
   getOrderDetail,
-  getRealtimeWsUrl,
-  payOrder,
-  payOrderByWechatCallback,
-  startOrderFulfilling
+  getRealtimeWsUrl
 } from "../../utils/api";
+import { normalizeSupportOrder, saveSupportContext } from "../../utils/support-context";
 
 function resolveStatusMeta(status) {
   const normalized = String(status || "").toUpperCase();
   switch (normalized) {
+    case "DRAFT":
+    case "CREATED":
     case "PENDING_PAYMENT":
       return { text: "待支付", tone: "warning" };
     case "PAID":
@@ -24,6 +24,35 @@ function resolveStatusMeta(status) {
     default:
       return { text: normalized || "未知", tone: "default" };
   }
+}
+
+function resolveDispatchStatusText(status) {
+  const normalized = String(status || "").toUpperCase();
+  const map = {
+    "": "\u5f85\u6d3e\u5355",
+    PENDING: "\u5f85\u6d3e\u5355",
+    WAITING_ACCEPT: "\u5f85\u63a5\u5355",
+    ACCEPTED: "\u5df2\u63a5\u5355",
+    REASSIGNED: "\u91cd\u65b0\u6d3e\u5355",
+    PICKING: "\u5907\u8d27\u4e2d",
+    DELIVERING: "\u914d\u9001\u4e2d",
+    DELIVERED: "\u5df2\u9001\u8fbe",
+    COMPLETED: "\u5df2\u5b8c\u6210",
+    CANCELLED: "\u5df2\u53d6\u6d88"
+  };
+  return map[normalized] || "\u5f85\u5904\u7406";
+}
+
+function resolveMemberLevelText(level) {
+  const normalized = String(level || "").toUpperCase();
+  const map = {
+    "": "\u666e\u901a\u4f1a\u5458",
+    BRONZE: "\u9752\u94dc\u4f1a\u5458",
+    SILVER: "\u767d\u94f6\u4f1a\u5458",
+    GOLD: "\u9ec4\u91d1\u4f1a\u5458",
+    PLATINUM: "\u94c2\u91d1\u4f1a\u5458"
+  };
+  return map[normalized] || level || "\u666e\u901a\u4f1a\u5458";
 }
 
 function formatTime(ts) {
@@ -46,39 +75,66 @@ function buildOrderTimeline(order = {}) {
   const paid = ["PAID", "FULFILLING", "COMPLETED"].includes(status);
 
   timeline.push({
-    step: "创建订单",
+    title: "创建订单",
     time: formatTime(order.createdAt),
+    desc: "订单已生成，等待支付确认",
     state: order.createdAt ? "done" : "pending"
   });
   timeline.push({
-    step: "支付成功",
+    title: "支付成功",
     time: formatTime(order.paidAt),
+    desc: paid ? "支付已完成，订单进入履约队列" : "请在支付截止前完成付款",
     state: paid ? "done" : cancelled ? "pending" : "current"
   });
   timeline.push({
-    step: "骑手接单",
+    title: "骑手接单",
     time: formatTime(order.dispatchAcceptedAt),
+    desc: order.riderName ? `骑手 ${order.riderName}` : "等待仓配接单",
     state: order.dispatchAcceptedAt ? "done" : fulfilling || completed ? "done" : "pending"
   });
   timeline.push({
-    step: "履约配送",
+    title: "履约配送",
     time: formatTime(order.fulfillingAt),
+    desc: "拣货、出库、配送进度实时同步",
     state: fulfilling ? "current" : completed ? "done" : "pending"
   });
   timeline.push({
-    step: "送达完成",
+    title: "送达完成",
     time: formatTime(order.completedAt),
+    desc: "本人签收后订单完成",
     state: completed ? "done" : "pending"
   });
 
   if (cancelled) {
     timeline.push({
-      step: "订单取消",
+      title: "订单取消",
       time: formatTime(order.cancelledAt),
+      desc: order.cancelReason || "订单已取消，库存将自动释放",
       state: "current"
     });
   }
   return timeline;
+}
+
+function canApplyAfterSale(order) {
+  return ["PAID", "FULFILLING", "COMPLETED"].includes(String(order?.status || "").toUpperCase());
+}
+
+function isPendingPaymentStatus(status) {
+  return ["PENDING_PAYMENT", "DRAFT", "CREATED"].includes(String(status || "").toUpperCase());
+}
+
+function canCancelOrder(order) {
+  const status = String(order?.status || "").toUpperCase();
+  return isPendingPaymentStatus(status) || status === "FULFILLING";
+}
+
+function canPayOrder(order) {
+  return isPendingPaymentStatus(order?.status);
+}
+
+function canReviewOrder(order) {
+  return String(order?.status || "").toUpperCase() === "COMPLETED" && !Boolean(order?.reviewed || order?.reviewCount > 0);
 }
 
 function normalizeOrder(order = null) {
@@ -92,12 +148,23 @@ function normalizeOrder(order = null) {
     };
   }
   const meta = resolveStatusMeta(order.status);
+  const normalizedOrder = {
+    ...order,
+    dispatchStatusText: resolveDispatchStatusText(order.dispatchStatus),
+    memberLevelText: resolveMemberLevelText(order.memberLevel),
+    items: Array.isArray(order.items) ? order.items : [],
+    summary: order.summary || { totalAmount: 0 }
+  };
   return {
-    order,
+    order: normalizedOrder,
     statusText: meta.text,
     statusTone: meta.tone,
     statusClass: `jjjs-tag jjjs-tag--${meta.tone}`,
-    timeline: buildOrderTimeline(order)
+    canAfterSale: canApplyAfterSale(normalizedOrder),
+    canCancelOrder: canCancelOrder(normalizedOrder),
+    canPayOrder: canPayOrder(normalizedOrder),
+    canReviewOrder: canReviewOrder(normalizedOrder),
+    timeline: buildOrderTimeline(normalizedOrder)
   };
 }
 
@@ -109,6 +176,10 @@ Page({
     orderStatusText: "",
     orderStatusTone: "default",
     orderStatusClass: "jjjs-tag",
+    canAfterSale: false,
+    canCancelOrder: false,
+    canPayOrder: false,
+    canReviewOrder: false,
     timeline: [],
     error: ""
   },
@@ -138,7 +209,7 @@ Page({
   },
 
   onTapOpenOrderList() {
-    wx.navigateTo({
+    wx.switchTab({
       url: "/pages/order-list/index"
     });
   },
@@ -149,19 +220,31 @@ Page({
       wx.showToast({ title: "请先加载订单", icon: "none" });
       return;
     }
-    wx.navigateTo({
-      url: `/pages/aftersale/index?orderId=${orderId}`
-    });
-  },
-
-  onTapOpenAfterSaleConsole() {
-    const orderId = String(this.data.order?.orderId || this.data.orderId || "");
-    if (!orderId) {
-      wx.showToast({ title: "请先加载订单", icon: "none" });
+    if (!this.data.canAfterSale) {
+      wx.showToast({ title: "仅已付款订单可申请售后", icon: "none" });
       return;
     }
     wx.navigateTo({
-      url: `/pages/aftersale-list/index?orderId=${encodeURIComponent(orderId)}`
+      url: `/pages/aftersale-create/index?orderId=${encodeURIComponent(orderId)}`
+    });
+  },
+
+  onTapReviewOrder() {
+    if (!this.data.orderId) return;
+    wx.navigateTo({
+      url: `/pages/order-review/index?orderId=${encodeURIComponent(this.data.orderId)}`
+    });
+  },
+
+  onTapCustomerService() {
+    const orderId = String(this.data.order?.orderId || this.data.orderId || "");
+    const contextId = saveSupportContext({
+      source: "order",
+      title: "订单咨询",
+      order: normalizeSupportOrder(this.data.order || { orderId })
+    });
+    wx.navigateTo({
+      url: `/pages/customer-service/index?source=order&orderId=${encodeURIComponent(orderId)}&contextId=${encodeURIComponent(contextId)}`
     });
   },
 
@@ -179,6 +262,10 @@ Page({
         orderStatusText: normalized.statusText,
         orderStatusTone: normalized.statusTone,
         orderStatusClass: normalized.statusClass,
+        canAfterSale: normalized.canAfterSale,
+        canCancelOrder: normalized.canCancelOrder,
+        canPayOrder: normalized.canPayOrder,
+        canReviewOrder: normalized.canReviewOrder,
         timeline: normalized.timeline
       });
       this.syncRealtimeSubscription(orderId);
@@ -189,6 +276,10 @@ Page({
         orderStatusText: "",
         orderStatusTone: "default",
         orderStatusClass: "jjjs-tag",
+        canAfterSale: false,
+        canCancelOrder: false,
+        canPayOrder: false,
+        canReviewOrder: false,
         timeline: []
       });
     } finally {
@@ -214,111 +305,31 @@ Page({
     }
   },
 
-  async onTapPay() {
+  onTapPay() {
     const orderId = this.data.order?.orderId;
     if (!orderId) {
       wx.showToast({ title: "暂无订单", icon: "none" });
       return;
     }
-    this.setData({ loading: true, error: "" });
-    try {
-      const res = await payOrder(orderId);
-      const normalized = normalizeOrder(res.order);
-      this.setData({
-        order: normalized.order,
-        orderStatusText: normalized.statusText,
-        orderStatusTone: normalized.statusTone,
-        orderStatusClass: normalized.statusClass,
-        timeline: normalized.timeline
-      });
-      wx.showToast({ title: "支付成功", icon: "success" });
-    } catch (err) {
-      this.setData({ error: err.message || "支付失败" });
-    } finally {
-      this.setData({ loading: false });
-    }
-  },
-
-  async onTapWechatPayCallback() {
-    const orderId = this.data.order?.orderId;
-    if (!orderId) {
-      wx.showToast({ title: "暂无订单", icon: "none" });
-      return;
-    }
-    const transactionId = `wxpay_${Date.now()}`;
-    this.setData({ loading: true, error: "" });
-    try {
-      const res = await payOrderByWechatCallback(orderId, transactionId);
-      const normalized = normalizeOrder(res.order);
-      this.setData({
-        order: normalized.order,
-        orderStatusText: normalized.statusText,
-        orderStatusTone: normalized.statusTone,
-        orderStatusClass: normalized.statusClass,
-        timeline: normalized.timeline
-      });
-      wx.showToast({ title: "支付回调成功", icon: "success" });
-    } catch (err) {
-      this.setData({ error: err.message || "支付回调失败" });
-    } finally {
-      this.setData({ loading: false });
-    }
-  },
-
-  async onTapStartFulfilling() {
-    const orderId = this.data.order?.orderId;
-    if (!orderId) {
-      wx.showToast({ title: "暂无订单", icon: "none" });
-      return;
-    }
-    this.setData({ loading: true, error: "" });
-    try {
-      const res = await startOrderFulfilling(orderId);
-      const normalized = normalizeOrder(res.order);
-      this.setData({
-        order: normalized.order,
-        orderStatusText: normalized.statusText,
-        orderStatusTone: normalized.statusTone,
-        orderStatusClass: normalized.statusClass,
-        timeline: normalized.timeline
-      });
-      wx.showToast({ title: "已开始履约", icon: "success" });
-    } catch (err) {
-      this.setData({ error: err.message || "操作失败" });
-    } finally {
-      this.setData({ loading: false });
-    }
-  },
-
-  async onTapCompleteFulfilling() {
-    const orderId = this.data.order?.orderId;
-    if (!orderId) {
-      wx.showToast({ title: "暂无订单", icon: "none" });
-      return;
-    }
-    this.setData({ loading: true, error: "" });
-    try {
-      const res = await completeOrderFulfilling(orderId);
-      const normalized = normalizeOrder(res.order);
-      this.setData({
-        order: normalized.order,
-        orderStatusText: normalized.statusText,
-        orderStatusTone: normalized.statusTone,
-        orderStatusClass: normalized.statusClass,
-        timeline: normalized.timeline
-      });
-      wx.showToast({ title: "订单已完成", icon: "success" });
-    } catch (err) {
-      this.setData({ error: err.message || "操作失败" });
-    } finally {
-      this.setData({ loading: false });
-    }
+    wx.navigateTo({
+      url: `/pages/payment/index?orderId=${encodeURIComponent(orderId)}`
+    });
   },
 
   async onTapCancelOrder() {
-    const orderId = this.data.order?.orderId;
+    const order = this.data.order || {};
+    const orderId = order.orderId;
     if (!orderId) {
       wx.showToast({ title: "暂无订单", icon: "none" });
+      return;
+    }
+    const status = String(order.status || "").toUpperCase();
+    if (status === "FULFILLING") {
+      await this.submitUnreceivedRefund(order);
+      return;
+    }
+    if (!isPendingPaymentStatus(status)) {
+      wx.showToast({ title: "当前订单不可取消", icon: "none" });
       return;
     }
     this.setData({ loading: true, error: "" });
@@ -330,6 +341,9 @@ Page({
         orderStatusText: normalized.statusText,
         orderStatusTone: normalized.statusTone,
         orderStatusClass: normalized.statusClass,
+        canAfterSale: normalized.canAfterSale,
+        canCancelOrder: normalized.canCancelOrder,
+        canPayOrder: normalized.canPayOrder,
         timeline: normalized.timeline
       });
       wx.showToast({ title: "订单已取消", icon: "success" });
@@ -338,6 +352,64 @@ Page({
     } finally {
       this.setData({ loading: false });
     }
+  },
+
+  async submitUnreceivedRefund(order) {
+    const confirmed = await this.confirm(
+      "配送中的订单取消将按未收货退款提交售后申请，提交后可在售后进度中查看处理结果。"
+    );
+    if (!confirmed) {
+      return;
+    }
+    this.setData({ loading: true, error: "" });
+    try {
+      const refundItems = (order?.items || []).map((item) => {
+        const qty = Number(item.qty || item.quantity || 0);
+        const lineAmount = Number(item.lineAmount || 0);
+        const actualLineAmount = Number(item.actualLinePaidAmount ?? lineAmount);
+        const unitPrice = Number(item.actualUnitPaidAmount ?? (qty > 0 ? Number((actualLineAmount / qty).toFixed(2)) : Number(item.price || 0)));
+        return {
+          skuId: item.skuId,
+          name: item.name,
+          qty,
+          unitPrice,
+          lineAmount: actualLineAmount,
+          actualUnitPaidAmount: unitPrice,
+          actualLinePaidAmount: actualLineAmount,
+          originalUnitPrice: qty > 0 ? Number((lineAmount / qty).toFixed(2)) : Number(item.price || 0),
+          originalLineAmount: lineAmount
+        };
+      }).filter((item) => item.skuId && item.qty > 0);
+      await applyAfterSale({
+        orderId: order.orderId,
+        type: "REFUND",
+        reason: "配送中取消订单",
+        description: "用户在配送中取消订单，按未收货退款处理",
+        requestedAmount: Number(order?.summary?.totalAmount || 0),
+        items: refundItems
+      });
+      wx.showToast({ title: "已提交未收货退款", icon: "success" });
+      wx.navigateTo({
+        url: `/pages/aftersale/index?orderId=${encodeURIComponent(order.orderId)}`
+      });
+    } catch (err) {
+      this.setData({ error: err?.message || "提交未收货退款失败" });
+    } finally {
+      this.setData({ loading: false });
+    }
+  },
+
+  confirm(content) {
+    return new Promise((resolve) => {
+      wx.showModal({
+        title: "确认取消订单",
+        content,
+        confirmText: "提交退款",
+        confirmColor: "#E71619",
+        success: (res) => resolve(Boolean(res.confirm)),
+        fail: () => resolve(false)
+      });
+    });
   },
 
   startRealtime() {
@@ -363,6 +435,9 @@ Page({
 
   connectRealtimeSocket(retryCount) {
     const wsUrl = getRealtimeWsUrl();
+    if (!wsUrl) {
+      return;
+    }
     try {
       const socketTask = wx.connectSocket({ url: wsUrl });
       this._socketTask = socketTask;
@@ -435,6 +510,10 @@ Page({
             orderStatusText: normalized.statusText,
             orderStatusTone: normalized.statusTone,
             orderStatusClass: normalized.statusClass,
+            canAfterSale: normalized.canAfterSale,
+            canCancelOrder: normalized.canCancelOrder,
+            canPayOrder: normalized.canPayOrder,
+            canReviewOrder: normalized.canReviewOrder,
             timeline: normalized.timeline
           });
         }

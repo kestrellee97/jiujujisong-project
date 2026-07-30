@@ -35,6 +35,7 @@ WECHAT_CALLBACK_SIGN_SECRET=change_me_strong_secret
 WECHAT_REFUND_MODE=MOCK
 
 QQ_MAP_KEY=your_tencent_map_key
+QQ_MAP_SK=your_tencent_map_sk_optional
 
 RIDER_MAX_ACTIVE_ORDERS=3
 DISPATCH_WAITING_TIMEOUT_MINUTES=3
@@ -73,6 +74,7 @@ WECHATPAY_PLATFORM_PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\n...\n-----END PUBL
 WECHATPAY_REFUND_NOTIFY_URL=https://api.yourdomain.com/api/payment/wechat/refund/callback/v3
 
 QQ_MAP_KEY=your_tencent_map_key
+QQ_MAP_SK=your_tencent_map_sk_optional
 
 RIDER_MAX_ACTIVE_ORDERS=3
 DISPATCH_WAITING_TIMEOUT_MINUTES=3

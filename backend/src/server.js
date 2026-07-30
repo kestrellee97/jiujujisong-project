@@ -1,9 +1,12 @@
 // V2 重构主体收官（M3-M8）。server.js 只承载基础设施 wiring。
 // 详细迁移记录见 docs/refactor/M3-M8-execution-log.md。
 import { createServer } from "node:http";
+import { dirname } from "node:path";
 import cors from "cors";
 import express from "express";
+import { uploadMaxBytes, uploadPublicPath, uploadRoot } from "./services/storage/image-upload.service.js";
 import { analyzeWechatOpenApiSecurityStatus } from "./utils/wechat-open-api-security.js";
+import { getDbPath } from "./utils/storage-meta.js";
 import { resolveActor } from "./middlewares/auth.js";
 import { createTraceMiddleware } from "./middlewares/trace.js";
 import { errorHandler } from "./middlewares/error-handler.js";
@@ -41,15 +44,105 @@ app.use(cors({ origin: corsOrigins, credentials: true }));
 const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT || "200kb";
 app.use(express.json({ limit: JSON_BODY_LIMIT, verify: (req, _res, buf) => { req.rawBody = buf?.toString("utf8") || ""; } }));
 app.use(createTraceMiddleware({ resolveActor }));
+app.use(
+  uploadPublicPath,
+  express.static(uploadRoot, {
+    maxAge: process.env.NODE_ENV === "production" ? "30d" : 0,
+    fallthrough: true
+  })
+);
 registerRoutes(app);
 app.use(errorHandler);
 
 const server = createServer(app);
 attachRealtimeServer(server);
 
+function maskConfigured(value) {
+  return Boolean(String(value || "").trim());
+}
+
+function flag(value) {
+  return value ? "yes" : "no";
+}
+
+function valueOrEmpty(value) {
+  return String(value || "").trim() || "(empty)";
+}
+
+function printStartupBlock(title, rows = []) {
+  const labelWidth = Math.max(...rows.map(([label]) => String(label).length), 1);
+  // eslint-disable-next-line no-console
+  console.log(`\n[${title}]`);
+  for (const [label, value] of rows) {
+    // eslint-disable-next-line no-console
+    console.log(`  ${String(label).padEnd(labelWidth, " ")} : ${valueOrEmpty(value)}`);
+  }
+}
+
+function logStartupEnvironment({ port, sec }) {
+  const dbPath = getDbPath();
+  const assetBaseUrl = String(process.env.MALL_ASSET_BASE_URL || "").replace(/\/$/, "");
+  const corsMode = Array.isArray(corsOrigins) ? "allowlist" : corsOrigins === true ? "open" : "disabled";
+  const corsOriginText = Array.isArray(corsOrigins) && corsOrigins.length > 0 ? corsOrigins.join(", ") : "(none)";
+
+  // eslint-disable-next-line no-console
+  console.log("\n============================================================");
+  // eslint-disable-next-line no-console
+  console.log(" Backend runtime summary");
+  // eslint-disable-next-line no-console
+  console.log("============================================================");
+  printStartupBlock("Runtime", [
+    ["NODE_ENV", process.env.NODE_ENV || "development"],
+    ["PORT", Number(port)],
+    ["cwd", process.cwd()],
+    ["node", `${process.version} (${process.execPath})`]
+  ]);
+  printStartupBlock("Database", [
+    ["MALL_DB_PATH", process.env.MALL_DB_PATH || "(default)"],
+    ["resolved path", dbPath],
+    ["directory", dirname(dbPath)],
+    ["legacy fallback", String(process.env.MALL_ENABLE_LEGACY_STATE_FALLBACK || "false")]
+  ]);
+  printStartupBlock("Static assets", [
+    ["upload dir", uploadRoot],
+    ["public path", uploadPublicPath],
+    ["asset base URL", assetBaseUrl || "(request host)"],
+    ["max upload", `${Number((uploadMaxBytes / 1024 / 1024).toFixed(2))} MB`],
+    ["served by", "Express static in dev/preprod; use NGINX for production"]
+  ]);
+  printStartupBlock("HTTP", [
+    ["JSON body limit", JSON_BODY_LIMIT],
+    ["CORS mode", corsMode],
+    ["CORS origins", corsOriginText]
+  ]);
+  printStartupBlock("Seeds", [
+    ["profile", process.env.MALL_BOOTSTRAP_SEED_PROFILE || "default"],
+    ["default shop seed", String(process.env.MALL_ENABLE_DEFAULT_SHOP_SEED ?? "true")],
+    ["default rider seed", String(process.env.MALL_ENABLE_DEFAULT_RIDER_SEED ?? "true")]
+  ]);
+  printStartupBlock("External services", [
+    ["WeChat mini app", flag(maskConfigured(process.env.WECHAT_MINI_APP_ID) && maskConfigured(process.env.WECHAT_MINI_APP_SECRET))],
+    ["QQ map key", flag(maskConfigured(process.env.QQ_MAP_KEY))],
+    ["QQ map SK", flag(maskConfigured(process.env.QQ_MAP_SK))],
+    ["refund mode", process.env.WECHAT_REFUND_MODE || "MOCK"],
+    ["OpenAPI ready", flag(sec.ready)],
+    ["OpenAPI RSA path", sec.rsaPublicKey.path || ""]
+  ]);
+  printStartupBlock("Sweepers", [
+    ["dispatch timeout", `${DISPATCH_WAITING_TIMEOUT_MINUTES} min`],
+    ["dispatch reassign", `${DISPATCH_AUTO_REASSIGN_INTERVAL_SECONDS} sec`],
+    ["refund reconcile", `${Number(process.env.REFUND_RECONCILE_INTERVAL_SECONDS || 300)} sec`],
+    ["aftersale SLA", `${Number(process.env.AFTERSALE_SLA_SWEEP_INTERVAL_SECONDS || 600)} sec`],
+    ["ops monitor", `${Number(process.env.OPS_MONITOR_SWEEP_INTERVAL_SECONDS || 60)} sec`]
+  ]);
+  // eslint-disable-next-line no-console
+  console.log("============================================================\n");
+}
+
 server.listen(port, () => {
   const sec = analyzeWechatOpenApiSecurityStatus();
   logInfo("server.started", { port: Number(port), baseUrl: `http://127.0.0.1:${port}` });
+  logStartupEnvironment({ port, sec });
   (sec.ready ? logInfo : logWarn)(
     sec.ready ? "wechat.open_api_security.ready" : "wechat.open_api_security.not_ready",
     {

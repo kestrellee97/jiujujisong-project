@@ -1,30 +1,96 @@
-// V2 重构 M3 Round D.1 / D.2：inventory 域临时占位
-// 用途：库存增减/释放操作（settle cancel / deduct on create / restore on draft revoke）
-//
-// 来源（逐字搬迁，业务规则零变化）：
-//   - server.js L1126-1138 restoreStockForOrder（private，仅 settleInventoryForCancelledOrder 调用）（D.1）
-//   - server.js L1150-1159 settleInventoryForCancelledOrder（D.1）
-//   - server.js L1104-1124 deductStockForOrder（D.2，因 createOrderByReservationToken 搬到 order.service 拖带）
-//   - server.js L1140-1148 restoreStockForDraft（D.2，同上）
-//
-// M3 临时占位，M5/M6 inventory 域深化时在本 service 内重组。
-
-import { catalogByWarehouse } from "../warehouse/data.service.js";
+import { getStateDb } from "../../repositories/state-store.js";
 import { releaseCouponForOrder } from "../coupon/coupon.service.js";
 import { getOrder, markOrderStockRestored } from "../order/order.service.js";
 import { releaseStockLock } from "../order/reservation.service.js";
+
+const db = getStateDb();
+
+function getNewStoreInventoryRows(order) {
+  const warehouseId = String(order?.warehouseId || "").trim();
+  const skuIds = Array.isArray(order?.items)
+    ? order.items.map((item) => String(item?.skuId || "").trim()).filter(Boolean)
+    : [];
+  if (!warehouseId || skuIds.length === 0) {
+    return [];
+  }
+  const placeholders = skuIds.map(() => "?").join(", ");
+  return db
+    .prepare(
+      `
+      SELECT
+        spi.id,
+        ps.sku_id,
+        spi.stock_qty,
+        spi.reserved_qty,
+        spi.inventory_status
+      FROM store_product_inventory spi
+      INNER JOIN product_spec_price_info ps ON ps.id = spi.product_spec_price_info_id
+      WHERE spi.store_main_info_id = ?
+        AND ps.sku_id IN (${placeholders})
+    `
+    )
+    .all(warehouseId, ...skuIds);
+}
+
+function buildNewStoreInventoryMap(rows = []) {
+  return new Map(rows.map((row) => [String(row.sku_id || ""), row]));
+}
+
+function restoreStockForOrderFromNewStore(order) {
+  const inventoryMap = buildNewStoreInventoryMap(getNewStoreInventoryRows(order));
+  const stmt = db.prepare("UPDATE store_product_inventory SET stock_qty = stock_qty + ?, updated_at = ? WHERE id = ?");
+  const currentTs = Date.now();
+  db.exec("BEGIN");
+  try {
+    for (const line of order.items || []) {
+      const row = inventoryMap.get(String(line.skuId || ""));
+      if (!row) continue;
+      stmt.run(Number(line.qty || 0), currentTs, row.id);
+    }
+    db.exec("COMMIT");
+  } catch (_error) {
+    db.exec("ROLLBACK");
+  }
+}
+
+function deductStockForOrderFromNewStore(order) {
+  const inventoryMap = buildNewStoreInventoryMap(getNewStoreInventoryRows(order));
+  for (const line of order.items || []) {
+    const row = inventoryMap.get(String(line.skuId || ""));
+    const available = Math.max(0, Number(row?.stock_qty || 0) - Number(row?.reserved_qty || 0));
+    if (!row || String(row.inventory_status || "OFF").toUpperCase() !== "ON" || available < Number(line.qty || 0)) {
+      return {
+        ok: false,
+        code: "STOCK_CHANGED",
+        message: `${line.name} 库存发生变化，请重新下单`
+      };
+    }
+  }
+  const stmt = db.prepare("UPDATE store_product_inventory SET stock_qty = stock_qty - ?, updated_at = ? WHERE id = ?");
+  const currentTs = Date.now();
+  db.exec("BEGIN");
+  try {
+    for (const line of order.items || []) {
+      const row = inventoryMap.get(String(line.skuId || ""));
+      stmt.run(Number(line.qty || 0), currentTs, row.id);
+    }
+    db.exec("COMMIT");
+    return { ok: true };
+  } catch (error) {
+    db.exec("ROLLBACK");
+    return {
+      ok: false,
+      code: "STOCK_DEDUCT_FAILED",
+      message: error?.message || "库存扣减失败"
+    };
+  }
+}
 
 function restoreStockForOrder(order) {
   if (!order || order.stockRestored || !order.stockDeducted) {
     return;
   }
-  const warehouseItems = catalogByWarehouse[order.warehouseId] || [];
-  for (const line of order.items || []) {
-    const sku = warehouseItems.find((item) => item.skuId === line.skuId);
-    if (sku) {
-      sku.stock += line.qty;
-    }
-  }
+  restoreStockForOrderFromNewStore(order);
   markOrderStockRestored(order.orderId);
 }
 
@@ -43,37 +109,13 @@ export function deductStockForOrder(order) {
   if (!order || !Array.isArray(order.items) || order.items.length === 0) {
     return { ok: false, code: "INVALID_ORDER_ITEMS", message: "订单商品无效" };
   }
-  const warehouseItems = catalogByWarehouse[order.warehouseId] || [];
-  for (const line of order.items) {
-    const sku = warehouseItems.find((item) => item.skuId === line.skuId);
-    if (!sku || sku.stock < line.qty) {
-      return {
-        ok: false,
-        code: "STOCK_CHANGED",
-        message: `${line.name} 库存发生变化，请重新下单`
-      };
-    }
-  }
-  for (const line of order.items) {
-    const sku = warehouseItems.find((item) => item.skuId === line.skuId);
-    sku.stock -= line.qty;
-  }
-  return { ok: true };
+  return deductStockForOrderFromNewStore(order);
 }
 
 export function restoreStockForDraft({ warehouseId, items = [] }) {
-  const warehouseItems = catalogByWarehouse[String(warehouseId || "")] || [];
-  for (const line of items) {
-    const sku = warehouseItems.find((item) => item.skuId === line.skuId);
-    if (sku) {
-      sku.stock += Number(line.qty || 0);
-    }
-  }
+  restoreStockForOrderFromNewStore({ warehouseId, items });
 }
 
-// V2 重构 M3 Round D.3a：支付前懒扣库存检查（STOCK_DEDUCT_POLICY=PAY 时）
-// 来源：server.js L1022-1050 ensureStockDeductedBeforePay（逐字搬迁）
-// 调用方：/api/order/pay（D.3a-2 搬走）+ handleWechatPaymentCallback（D.4 territory，import 即可）
 export function ensureStockDeductedBeforePay(orderId) {
   const order = getOrder(orderId);
   if (!order) {

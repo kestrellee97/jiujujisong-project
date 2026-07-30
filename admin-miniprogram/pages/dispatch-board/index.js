@@ -4,10 +4,10 @@ import {
   getPermissionPolicy,
   getDispatchTrack,
   getActorContext,
+  getAdminSession,
   getRealtimeWsUrl,
-  listRiders,
+  listAdminWarehouses,
   reportRiderLocation,
-  reassignDispatchOrder,
   updateDispatchStage
 } from "../../utils/api";
 import { applyPermissionSnapshot, resolveRolePermissions } from "../../utils/permission";
@@ -49,10 +49,10 @@ function resolveDispatchStatusMeta(statusRaw) {
     return { dispatchStatusText: "待接单", dispatchStatusClass: "jjjs-tag--warning" };
   }
   if (status === "ACCEPTED") {
-    return { dispatchStatusText: "已接单", dispatchStatusClass: "jjjs-tag--info" };
+    return { dispatchStatusText: "待配送", dispatchStatusClass: "jjjs-tag--info" };
   }
   if (status === "REASSIGNED") {
-    return { dispatchStatusText: "已改派", dispatchStatusClass: "jjjs-tag--brand" };
+    return { dispatchStatusText: "待配送", dispatchStatusClass: "jjjs-tag--brand" };
   }
   if (status === "DELIVERED") {
     return { dispatchStatusText: "已送达", dispatchStatusClass: "jjjs-tag--success" };
@@ -83,27 +83,64 @@ function resolveStageText(stageRaw) {
 function normalizeBoardOrder(item = {}) {
   const orderMeta = resolveOrderStatusMeta(item.status);
   const dispatchMeta = resolveDispatchStatusMeta(item.dispatchStatus);
+  const etaMinutes = Number(item.summary?.etaMinutes || item.etaMinutes || item.dynamicEtaMinutes || 0);
+  const paidAt = Number(item.paidAt || item.createdAt || 0);
+  const deadline = paidAt && etaMinutes ? paidAt + etaMinutes * 60000 : 0;
+  const remainingMinutes = deadline ? Math.ceil((deadline - Date.now()) / 60000) : null;
+  const addressText = String(item.selectedAddressText || item.deliveryAddress || item.address || "");
+  const dispatchStatus = String(item.dispatchStatus || "WAITING_ACCEPT").toUpperCase();
+  const boardStatusText = dispatchStatus === "WAITING_ACCEPT" ? "待接单" : "待配送";
+  const boardStatusClass = dispatchStatus === "WAITING_ACCEPT" ? "jjjs-tag--warning" : "jjjs-tag--brand";
   return {
     ...item,
+    boardStatusText,
+    boardStatusClass,
     memberLevelText: mapMemberLevelText(item.memberLevel),
     deliveryStageText: resolveStageText(item.deliveryStage),
+    deliveryAddressText: addressText || "暂未记录配送地址",
+    remainingDeliveryMinutes: remainingMinutes,
+    remainingDeliveryText:
+      remainingMinutes === null
+        ? "未计算"
+        : remainingMinutes >= 0
+          ? `剩余约 ${remainingMinutes} 分钟`
+          : `已超时 ${Math.abs(remainingMinutes)} 分钟`,
+    remainingDeliveryClass: remainingMinutes !== null && remainingMinutes < 0 ? "jjjs-tag--error" : "jjjs-tag--warning",
     ...orderMeta,
     ...dispatchMeta
   };
+}
+
+function uniq(values = []) {
+  return Array.from(new Set(values.map((item) => String(item || "").trim()).filter(Boolean)));
+}
+
+function buildWarehouseOptions(warehouses = [], selectedIds = []) {
+  const selected = new Set(selectedIds);
+  return warehouses.map((warehouse) => ({
+    ...warehouse,
+    checked: selected.has(warehouse.id)
+  }));
 }
 
 Page({
   data: {
     loading: false,
     orders: [],
-    riders: [],
-    riderIndexByOrder: {},
+    warehouses: [],
+    warehouseIndex: 0,
+    warehouseId: "",
+    selectedWarehouseIds: [],
+    warehouseFilterInitialized: false,
+    viewMode: "delivery",
+    viewTitle: "我的待配送订单",
     trackByOrder: {},
     selectedTrackOrderId: "",
     mapLatitude: 31.2304,
     mapLongitude: 121.4737,
     mapMarkers: [],
     mapPolyline: [],
+    selectedMapTitle: "配送路线",
     actorRole: "customer",
     canManageDispatch: false,
     canViewBoard: false,
@@ -150,19 +187,6 @@ Page({
     this.stopMapMarkerAnimation();
   },
 
-  buildRiderIndexByOrder(orders, riders, currentMap = {}) {
-    const next = {};
-    for (const order of orders) {
-      if (currentMap[order.orderId] !== undefined) {
-        next[order.orderId] = currentMap[order.orderId];
-        continue;
-      }
-      const index = riders.findIndex((rider) => rider.riderId === order.riderId);
-      next[order.orderId] = index >= 0 ? index : 0;
-    }
-    return next;
-  },
-
   refreshActorPermissions() {
     const actor = getActorContext();
     const role = String(actor.role || "customer").toLowerCase();
@@ -171,6 +195,26 @@ Page({
       actorRole: role,
       canManageDispatch: Boolean(perm.dispatchManage),
       canViewBoard: Boolean(perm.dispatchBoardAccess)
+    });
+  },
+
+  async ensureWarehousesLoaded() {
+    const res = await listAdminWarehouses();
+    const warehouses = Array.isArray(res.warehouses) ? res.warehouses : [];
+    const allWarehouseIds = warehouses.map((warehouse) => warehouse.id).filter(Boolean);
+    const previousSelectedIds = uniq(this.data.selectedWarehouseIds).filter((id) => allWarehouseIds.includes(id));
+    const selectedWarehouseIds = this.data.warehouseFilterInitialized ? previousSelectedIds : allWarehouseIds;
+    const warehouseId = selectedWarehouseIds.length === 1 ? selectedWarehouseIds[0] : "";
+    const warehouseIndex = Math.max(
+      0,
+      warehouses.findIndex((warehouse) => warehouse.id === warehouseId)
+    );
+    this.setData({
+      warehouses: buildWarehouseOptions(warehouses, selectedWarehouseIds),
+      warehouseIndex,
+      warehouseId,
+      selectedWarehouseIds,
+      warehouseFilterInitialized: true
     });
   },
 
@@ -208,23 +252,40 @@ Page({
     if (!this.data.canViewBoard) {
       this.setData({
         orders: [],
-        riders: [],
-        error: "当前角色无履约看板权限（需 ops/warehouse/admin）"
+        error: "当前角色无履约看板权限（需 merchant/warehouse/ops/admin）"
       });
       return;
     }
     this.setData({ loading: true, error: "" });
     try {
-      const [boardRes, riderRes] = await Promise.all([getDispatchBoard(), listRiders()]);
+      await this.ensureWarehousesLoaded();
+      const warehouseIds = uniq(this.data.selectedWarehouseIds);
+      const allWarehouseIds = this.data.warehouses.map((warehouse) => warehouse.id).filter(Boolean);
+      const isAcceptMode = this.data.viewMode === "accept";
+      const loadBoard = async () => {
+        if (warehouseIds.length === 0) {
+          return { orders: [] };
+        }
+        const params = isAcceptMode
+          ? { pendingOnly: true }
+          : { pendingOnly: false, mine: true };
+        if (warehouseIds.length === allWarehouseIds.length) {
+          return getDispatchBoard(params);
+        }
+        const results = await Promise.all(
+          warehouseIds.map((warehouseId) => getDispatchBoard({ warehouseId, ...params }))
+        );
+        return {
+          orders: results.flatMap((item) => item.orders || [])
+        };
+      };
+      const boardRes = await loadBoard();
       const orders = Array.isArray(boardRes.orders)
         ? boardRes.orders.map((item) => normalizeBoardOrder(item))
         : [];
-      const riders = riderRes.riders || [];
-      const riderIndexByOrder = this.buildRiderIndexByOrder(orders, riders, this.data.riderIndexByOrder);
       this.setData({
         orders,
-        riders,
-        riderIndexByOrder
+        viewTitle: isAcceptMode ? "待接单订单" : "我的待配送订单"
       });
       const selected = this.data.selectedTrackOrderId;
       if (selected) {
@@ -238,7 +299,29 @@ Page({
   },
 
   shouldDisplayBoardOrder(order) {
-    return order?.status === "PAID" || order?.status === "FULFILLING";
+    if (!order) return false;
+    if (this.data.viewMode === "accept") {
+      return String(order.status || "").toUpperCase() === "PAID" &&
+        String(order.dispatchStatus || "WAITING_ACCEPT").toUpperCase() === "WAITING_ACCEPT";
+    }
+    const session = getAdminSession();
+    const account = session?.account || {};
+    const riderId = String(order.riderId || "");
+    const isMine = riderId === String(account.accountId || "") || riderId === String(account.username || "");
+    return isMine && (order.status === "PAID" || order.status === "FULFILLING") &&
+      String(order.deliveryStage || "").toUpperCase() !== "DELIVERED";
+  },
+
+  shouldIncludeWarehouse(order) {
+    const warehouseIds = uniq(this.data.selectedWarehouseIds);
+    const allWarehouseIds = this.data.warehouses.map((warehouse) => warehouse.id).filter(Boolean);
+    if (warehouseIds.length === 0) {
+      return false;
+    }
+    if (warehouseIds.length === allWarehouseIds.length) {
+      return true;
+    }
+    return warehouseIds.includes(String(order?.warehouseId || ""));
   },
 
   applyRealtimeOrderUpdate(order) {
@@ -248,7 +331,7 @@ Page({
     const orderId = String(order.orderId);
     const existingOrders = Array.isArray(this.data.orders) ? this.data.orders : [];
     const idx = existingOrders.findIndex((item) => item.orderId === orderId);
-    const shouldDisplay = this.shouldDisplayBoardOrder(order);
+    const shouldDisplay = this.shouldDisplayBoardOrder(order) && this.shouldIncludeWarehouse(order);
     const nextOrders = existingOrders.slice();
 
     if (idx >= 0 && shouldDisplay) {
@@ -266,14 +349,8 @@ Page({
       return Number(b.createdAt || 0) - Number(a.createdAt || 0);
     });
 
-    const riderIndexByOrder = this.buildRiderIndexByOrder(
-      nextOrders,
-      this.data.riders || [],
-      this.data.riderIndexByOrder || {}
-    );
     this.setData({
-      orders: nextOrders,
-      riderIndexByOrder
+      orders: nextOrders
     });
 
     if (this.data.selectedTrackOrderId === orderId) {
@@ -296,25 +373,6 @@ Page({
     }
   },
 
-  onChangeRider(event) {
-    const orderId = String(event.currentTarget.dataset.orderId || "");
-    const index = Number(event.detail.value || 0);
-    if (!orderId) {
-      return;
-    }
-    this.setData({
-      riderIndexByOrder: {
-        ...this.data.riderIndexByOrder,
-        [orderId]: index
-      }
-    });
-  },
-
-  getSelectedRider(orderId) {
-    const index = Number(this.data.riderIndexByOrder[orderId] || 0);
-    return this.data.riders[index] || null;
-  },
-
   async onTapAccept(event) {
     if (!this.data.canManageDispatch) {
       wx.showToast({ title: "当前角色无履约操作权限", icon: "none" });
@@ -324,58 +382,16 @@ Page({
     if (!orderId) {
       return;
     }
-    const rider = this.getSelectedRider(orderId);
-    if (!rider) {
-      wx.showToast({ title: "请先选择骑手", icon: "none" });
-      return;
-    }
 
     await this.withActionLock(`accept_${orderId}`, async () => {
       this.setData({ loading: true, error: "" });
       try {
-        await acceptDispatchOrder({
-          orderId,
-          riderId: rider.riderId,
-          riderName: rider.riderName
-        });
+        await acceptDispatchOrder({ orderId });
         wx.showToast({ title: "接单成功", icon: "success" });
+        this.setData({ viewMode: "delivery", viewTitle: "我的待配送订单" });
         await this.refreshBoard();
       } catch (err) {
         this.setData({ error: err.message || "接单失败" });
-      } finally {
-        this.setData({ loading: false });
-      }
-    });
-  },
-
-  async onTapReassign(event) {
-    if (!this.data.canManageDispatch) {
-      wx.showToast({ title: "当前角色无履约操作权限", icon: "none" });
-      return;
-    }
-    const orderId = String(event.currentTarget.dataset.orderId || "");
-    if (!orderId) {
-      return;
-    }
-    const rider = this.getSelectedRider(orderId);
-    if (!rider) {
-      wx.showToast({ title: "请先选择骑手", icon: "none" });
-      return;
-    }
-
-    await this.withActionLock(`reassign_${orderId}`, async () => {
-      this.setData({ loading: true, error: "" });
-      try {
-        await reassignDispatchOrder({
-          orderId,
-          riderId: rider.riderId,
-          riderName: rider.riderName,
-          reason: "BOARD_REASSIGN"
-        });
-        wx.showToast({ title: "改派成功", icon: "success" });
-        await this.refreshBoard();
-      } catch (err) {
-        this.setData({ error: err.message || "改派失败" });
       } finally {
         this.setData({ loading: false });
       }
@@ -574,8 +590,82 @@ Page({
 
   onTapOpenOrderList() {
     wx.navigateTo({
-      url: "/pages/order-list/index"
+      url: "/pages/table-list/index?table=orders"
     });
+  },
+
+  onTapOpenConsole() {
+    wx.navigateTo({
+      url: "/pages/merchant-console/index"
+    });
+  },
+
+  async onTapGoAccept() {
+    this.setData({
+      viewMode: "accept",
+      viewTitle: "待接单订单",
+      selectedTrackOrderId: "",
+      mapMarkers: [],
+      mapPolyline: []
+    });
+    await this.refreshBoard();
+  },
+
+  async onTapViewDelivery() {
+    this.setData({
+      viewMode: "delivery",
+      viewTitle: "我的待配送订单",
+      selectedTrackOrderId: "",
+      mapMarkers: [],
+      mapPolyline: []
+    });
+    await this.refreshBoard();
+  },
+
+  async onChangeWarehouse(event) {
+    const selectedWarehouseIds = uniq(event.detail.value || []);
+    const warehouseId = selectedWarehouseIds.length === 1 ? selectedWarehouseIds[0] : "";
+    const warehouseIndex = Math.max(
+      0,
+      this.data.warehouses.findIndex((warehouse) => warehouse.id === warehouseId)
+    );
+    this.setData({
+      warehouseIndex,
+      warehouseId,
+      selectedWarehouseIds,
+      warehouses: buildWarehouseOptions(this.data.warehouses, selectedWarehouseIds),
+      selectedTrackOrderId: "",
+      mapMarkers: [],
+      mapPolyline: []
+    });
+    await this.refreshBoard();
+  },
+
+  async onTapSelectAllWarehouses() {
+    const selectedWarehouseIds = this.data.warehouses.map((warehouse) => warehouse.id).filter(Boolean);
+    this.setData({
+      selectedWarehouseIds,
+      warehouseId: "",
+      warehouseIndex: 0,
+      warehouses: buildWarehouseOptions(this.data.warehouses, selectedWarehouseIds),
+      selectedTrackOrderId: "",
+      mapMarkers: [],
+      mapPolyline: []
+    });
+    await this.refreshBoard();
+  },
+
+  async onTapClearWarehouses() {
+    this.setData({
+      selectedWarehouseIds: [],
+      warehouseId: "",
+      warehouseIndex: 0,
+      warehouses: buildWarehouseOptions(this.data.warehouses, []),
+      selectedTrackOrderId: "",
+      mapMarkers: [],
+      mapPolyline: []
+    });
+    await this.refreshBoard();
   },
 
   async onTapShowTrackMap(event) {
@@ -583,13 +673,73 @@ Page({
     if (!orderId) {
       return;
     }
-    this.setData({ selectedTrackOrderId: orderId });
+    this.setData({ selectedTrackOrderId: orderId, selectedMapTitle: "轨迹地图" });
     const order = this.data.orders.find((item) => item.orderId === orderId);
     const existingTrack = this.data.trackByOrder[orderId];
     if (existingTrack) {
       this.updateMapData(orderId, existingTrack, order);
     }
     await this.fetchTrack(orderId, { updateMap: true });
+  },
+
+  getCurrentLocation() {
+    return new Promise((resolve, reject) => {
+      wx.getLocation({
+        type: "gcj02",
+        success: resolve,
+        fail: reject
+      });
+    });
+  },
+
+  async onTapShowDeliveryRoute(event) {
+    const orderId = String(event.currentTarget.dataset.orderId || "");
+    const order = this.data.orders.find((item) => item.orderId === orderId);
+    const destination = order?.position || {};
+    const destLat = Number(destination.lat);
+    const destLng = Number(destination.lng);
+    if (!Number.isFinite(destLat) || !Number.isFinite(destLng)) {
+      wx.showToast({ title: "订单缺少配送坐标", icon: "none" });
+      return;
+    }
+    this.setData({ loading: true, error: "" });
+    try {
+      const current = await this.getCurrentLocation();
+      const currentLat = Number(current.latitude);
+      const currentLng = Number(current.longitude);
+      if (!Number.isFinite(currentLat) || !Number.isFinite(currentLng)) {
+        throw new Error("当前位置无效");
+      }
+      const points = this.buildSmoothPolyline([
+        { lat: currentLat, lng: currentLng },
+        { lat: destLat, lng: destLng }
+      ], 0.0012);
+      this.setData({
+        selectedTrackOrderId: orderId,
+        selectedMapTitle: "配送路线",
+        mapLatitude: currentLat,
+        mapLongitude: currentLng,
+        mapMarkers: [
+          {
+            id: 11,
+            latitude: currentLat,
+            longitude: currentLng,
+            title: "当前位置"
+          },
+          {
+            id: 12,
+            latitude: destLat,
+            longitude: destLng,
+            title: order.deliveryAddressText || "配送地址"
+          }
+        ],
+        mapPolyline: points.length > 1 ? [{ points, color: "#d80d18", width: 5 }] : []
+      });
+    } catch (err) {
+      this.setData({ error: err.message || err.errMsg || "获取当前位置失败" });
+    } finally {
+      this.setData({ loading: false });
+    }
   },
 
   updateMapData(orderId, trackRes, order) {

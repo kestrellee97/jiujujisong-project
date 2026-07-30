@@ -12,6 +12,10 @@
 import { getStateDb } from "./state-store.js";
 import { RIDER_MAX_ACTIVE_ORDERS } from "../config/constants.js";
 
+const ENABLE_DEFAULT_RIDER_SEED = String(process.env.MALL_ENABLE_DEFAULT_RIDER_SEED ?? "true")
+  .trim()
+  .toLowerCase() !== "false";
+
 const DEFAULT_RIDERS = [
   { riderId: "rider_001", riderName: "张三", phone: "13800000001" },
   { riderId: "rider_002", riderName: "李四", phone: "13800000002" },
@@ -56,7 +60,9 @@ function seedDefaultRidersIfEmpty(db) {
 }
 
 const db = getStateDb();
-seedDefaultRidersIfEmpty(db);
+if (ENABLE_DEFAULT_RIDER_SEED) {
+  seedDefaultRidersIfEmpty(db);
+}
 
 // 可变数组导出（与原 fixture shape 一致）；reload 后内容会被原位刷新但引用不变。
 export const riders = loadRidersFromDb(db);

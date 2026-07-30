@@ -74,6 +74,7 @@ export function toOrderResponse(order) {
     dispatchPriority: Number(order.dispatchPriority || 0),
     dispatchPriorityReason: String(order.dispatchPriorityReason || ""),
     selectedAddressText: order.selectedAddressText,
+    actualPaidAmount: Number(order.actualPaidAmount ?? order.summary?.actualPaidAmount ?? order.summary?.totalAmount ?? 0),
     memberRewardIssued: Boolean(order.memberRewardIssued),
     memberRewardIssuedAt: Number(order.memberRewardIssuedAt || 0) || null,
     memberRewardPoints: Number(order.memberRewardPoints || 0),

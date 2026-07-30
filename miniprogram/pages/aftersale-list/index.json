@@ -1,3 +1,8 @@
 {
-  "navigationBarTitleText": "售后处理台"
+  "navigationBarTitleText": "我的售后",
+  "usingComponents": {
+    "jj-card": "/components/jj-card/index",
+    "jj-tag": "/components/jj-tag/index",
+    "jj-notice": "/components/jj-notice/index"
+  }
 }

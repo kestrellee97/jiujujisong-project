@@ -11,7 +11,7 @@
       <view wx:if="{{operator}}" class="jjjs-tag jjjs-tag--success">{{operator}}</view>
     </view>
     <button class="hero-btn" bindtap="onTapRefreshAll" loading="{{loadingDashboard || loadingConfig}}">刷新后台数据</button>
-    <view wx:if="{{dataScopeWarehouseIds.length > 0}}" class="hero-detail">仓库域：{{dataScopeWarehouseIds.join('、')}}</view>
+    <view wx:if="{{dataScopeWarehouseIds.length > 0}}" class="hero-detail">店铺域：{{dataScopeWarehouseIds.join('、')}}</view>
     <view wx:if="{{dataScopeCityCodes.length > 0}}" class="hero-detail">城市域：{{dataScopeCityCodes.join('、')}}</view>
   </view>
 
@@ -72,7 +72,7 @@
       平台请求 {{platformMetrics.total}} · 2xx {{platformMetrics.success2xx}} · 4xx {{platformMetrics.client4xx}} · 5xx {{platformMetrics.server5xx}} · P95 {{platformMetrics.p95ElapsedMs}}ms
     </view>
     <view wx:if="{{dashboardScope}}" class="meta-chip">
-      应用数据域 {{dashboardScope.scopeType}} / 仓库 {{dashboardScope.warehouseId || '全部'}} / 城市 {{dashboardScope.city || '全部'}}
+      应用数据域 {{dashboardScope.scopeType}} / 店铺 {{dashboardScope.warehouseId || '全部'}} / 城市 {{dashboardScope.city || '全部'}}
     </view>
   </view>
 
@@ -171,7 +171,7 @@
         <input
           class="input"
           value="{{permissionScopeWarehouseIdsInput}}"
-          placeholder="仓库ID，逗号分隔（如 WH001,WH002）"
+          placeholder="店铺ID，逗号分隔（如 WH001,WH002）"
           bindinput="onInputPermissionWarehouseIds"
           disabled="{{!canUpdatePermissionPolicy}}"
         />

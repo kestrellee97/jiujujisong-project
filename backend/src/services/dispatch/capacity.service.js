@@ -12,7 +12,7 @@
 //   - server.js L293-297 riders fixture（D.1）
 //   - server.js L742-811 5 个 rider 池 helper（D.1）
 
-import { warehouses } from "../warehouse/data.service.js";
+import { listStores } from "../store/store-admin.service.js";
 import { isWithinServiceArea } from "../../utils/geo.js";
 import { getRouteEstimate } from "../../utils/route.js";
 import {
@@ -40,8 +40,27 @@ function countActiveOrdersByWarehouseLocal(warehouseId = "") {
   return getOrdersByWarehouseStatus(normalizedWarehouseId, ["PAID", "FULFILLING"]).length;
 }
 
-export async function selectWarehouseByRules(lat, lng, normalizedItems = []) {
-  const rawCandidates = warehouses.filter((wh) => isWithinServiceArea(wh, lat, lng));
+function normalizeStatus(value = "ON") {
+  return String(value || "ON").trim().toUpperCase() === "OFF" ? "OFF" : "ON";
+}
+
+function listDispatchStores() {
+  return listStores()
+    .filter((store) => normalizeStatus(store.status) === "ON")
+    .map((store) => ({
+      id: String(store.id || ""),
+      name: String(store.name || ""),
+      city: String(store.city || ""),
+      lat: Number(store.lat || 0),
+      lng: Number(store.lng || 0),
+      serviceRadiusKm: Number(store.serviceRadiusKm || 0),
+      businessHours: String(store.businessHours || ""),
+      serviceAreaPolygon: Array.isArray(store.serviceAreaPolygon) ? store.serviceAreaPolygon : []
+    }));
+}
+
+export async function selectWarehouseByRules(lat, lng, normalizedItems = [], options = {}) {
+  const rawCandidates = listDispatchStores().filter((wh) => isWithinServiceArea(wh, lat, lng));
   if (rawCandidates.length === 0) {
     return {
       rawCandidates,
@@ -66,7 +85,7 @@ export async function selectWarehouseByRules(lat, lng, normalizedItems = []) {
   const stockMatchedCandidates =
     normalizedItems.length > 0
       ? withinDistanceCandidates.filter((candidate) =>
-          canFulfillAllItems(candidate.warehouse.id, normalizedItems)
+          canFulfillAllItems(candidate.warehouse.id, normalizedItems, options)
         )
       : withinDistanceCandidates;
 

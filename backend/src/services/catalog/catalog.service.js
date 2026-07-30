@@ -1,13 +1,15 @@
 // V2 重构 M8.6：catalog 域抽出（SPU/SKU + 商品展示组装）
 // 拆自 backend/src/product-center.js（M8.6）
 
-import { catalogByWarehouse, updateCatalogStock } from "../warehouse/data.service.js";
+import { getStateDb } from "../../repositories/state-store.js";
 import {
   inventoryBatchesByWhSku,
   schedulePersist,
   skuRules,
   spus
 } from "./catalog-store.js";
+
+const db = getStateDb();
 
 function now() {
   return Date.now();
@@ -48,98 +50,95 @@ function pickDefaultSpuId(skuId) {
   return `spu_${String(skuId || "").replaceAll("-", "_")}`;
 }
 
-function ensureSkuSeed() {
-  let changed = false;
-  const seedExpireAt = now() + 180 * 24 * 3600 * 1000;
-  for (const [warehouseId, items] of Object.entries(catalogByWarehouse)) {
-    for (const item of items || []) {
-      const skuId = normalizeSkuId(item.skuId);
-      if (!skuId) {
-        continue;
-      }
-      const existingSku = skuRules.get(skuId);
-      const fallbackSpuId = pickDefaultSpuId(skuId);
-      if (!spus.has(fallbackSpuId)) {
-        spus.set(fallbackSpuId, {
-          spuId: fallbackSpuId,
-          name: String(item.name || skuId),
-          brand: "",
-          category: "LIQUOR",
-          status: "ON",
-          skuIds: [skuId],
-          createdAt: now(),
-          updatedAt: now()
-        });
-        changed = true;
-      } else {
-        const spu = spus.get(fallbackSpuId);
-        if (!Array.isArray(spu.skuIds)) {
-          spu.skuIds = [];
-        }
-        if (!spu.skuIds.includes(skuId)) {
-          spu.skuIds.push(skuId);
-          spu.updatedAt = now();
-          spus.set(fallbackSpuId, spu);
-          changed = true;
-        }
-      }
-
-      const normalizedRegional = {
-        ...(existingSku?.regionalPrices || {})
-      };
-      if (!Number.isFinite(Number(normalizedRegional[warehouseId]))) {
-        normalizedRegional[warehouseId] = toAmount(item.price, 0);
-      }
-      if (!existingSku) {
-        skuRules.set(skuId, {
-          skuId,
-          spuId: fallbackSpuId,
-          name: String(item.name || skuId),
-          abv: String(item.abv || ""),
-          status: "ON",
-          basePrice: toAmount(item.price, 0),
-          regionalPrices: normalizedRegional,
-          perOrderLimit: 24,
-          ladderPrices: [],
-          activityPriceRules: [],
-          giftRule: null,
-          comboItems: [],
-          addOnRules: [],
-          specs: {},
-          createdAt: now(),
-          updatedAt: now()
-        });
-        changed = true;
-      } else if (!Number.isFinite(Number(existingSku.regionalPrices?.[warehouseId]))) {
-        existingSku.regionalPrices = normalizedRegional;
-        existingSku.updatedAt = now();
-        skuRules.set(skuId, existingSku);
-        changed = true;
-      }
-
-      const key = normalizeWhSkuKey(warehouseId, skuId);
-      if (!inventoryBatchesByWhSku.has(key)) {
-        inventoryBatchesByWhSku.set(key, [
-          {
-            batchNo: `seed_${warehouseId}_${skuId}`,
-            expireAt: seedExpireAt,
-            qty: Number(item.stock || 0),
-            updatedAt: now()
-          }
-        ]);
-        changed = true;
-      }
-    }
+function getRawCatalogItem(warehouseId, skuId) {
+  const row = db
+    .prepare(
+      `
+      SELECT
+        ps.sku_id,
+        pm.product_name,
+        ps.sale_price_scaled,
+        ps.original_price_scaled,
+        spi.stock_qty,
+        spi.reserved_qty,
+        pm.abv
+      FROM store_product_inventory spi
+      INNER JOIN product_spec_price_info ps ON ps.id = spi.product_spec_price_info_id
+      INNER JOIN product_main_info pm ON pm.id = spi.product_main_info_id
+      INNER JOIN store_main_info sm ON sm.id = spi.store_main_info_id
+      WHERE spi.store_main_info_id = ?
+        AND ps.sku_id = ?
+        AND sm.status = 'ON'
+        AND pm.status = 'ON'
+        AND ps.status = 'ON'
+        AND spi.inventory_status = 'ON'
+      LIMIT 1
+    `
+    )
+    .get(String(warehouseId || "").trim(), String(skuId || "").trim());
+  if (!row) {
+    return null;
   }
-  if (changed) {
-    schedulePersist();
-  }
+  return {
+    skuId: String(row.sku_id || ""),
+    name: String(row.product_name || row.sku_id || ""),
+    price: toAmount(Number(row.sale_price_scaled || 0) / 100, 0),
+    salePrice: toAmount(Number(row.sale_price_scaled || 0) / 100, 0),
+    originalPrice: toAmount(Number(row.original_price_scaled || 0) / 100, 0),
+    stock: Math.max(0, Number(row.stock_qty || 0) - Number(row.reserved_qty || 0)),
+    abv: String(row.abv || ""),
+    status: "ON"
+  };
 }
 
-ensureSkuSeed();
-function getRawCatalogItem(warehouseId, skuId) {
-  const items = catalogByWarehouse[String(warehouseId || "").trim()] || [];
-  return items.find((item) => item.skuId === skuId) || null;
+function listNewStoreCatalogItems(warehouseId = "") {
+  const normalizedWarehouseId = String(warehouseId || "").trim();
+  if (!normalizedWarehouseId) {
+    return [];
+  }
+  const rows = db
+    .prepare(
+      `
+      SELECT
+        ps.sku_id,
+        pm.product_name,
+        ps.sale_price_scaled,
+        ps.original_price_scaled,
+        spi.stock_qty,
+        spi.reserved_qty,
+        pm.abv,
+        pm.merchant_code,
+        pm.is_flash_sale,
+        spi.inventory_status,
+        pm.status AS product_status,
+        ps.status AS spec_status
+      FROM store_product_inventory spi
+      INNER JOIN product_spec_price_info ps ON ps.id = spi.product_spec_price_info_id
+      INNER JOIN product_main_info pm ON pm.id = spi.product_main_info_id
+      INNER JOIN store_main_info sm ON sm.id = spi.store_main_info_id
+      WHERE spi.store_main_info_id = ?
+        AND sm.status = 'ON'
+      ORDER BY ps.sku_id ASC
+    `
+    )
+    .all(normalizedWarehouseId);
+  return rows.map((row) => ({
+    skuId: String(row.sku_id || ""),
+    name: String(row.product_name || row.sku_id || ""),
+    price: toAmount(Number(row.sale_price_scaled || 0) / 100, 0),
+    salePrice: toAmount(Number(row.sale_price_scaled || 0) / 100, 0),
+    originalPrice: toAmount(Number(row.original_price_scaled || 0) / 100, 0),
+    isFlashSale: Number(row.is_flash_sale || 0) === 1,
+    stock: Math.max(0, Number(row.stock_qty || 0) - Number(row.reserved_qty || 0)),
+    abv: String(row.abv || ""),
+    merchantCode: String(row.merchant_code || ""),
+    status:
+      normalizeStatus(row.inventory_status) === "OFF" ||
+      normalizeStatus(row.product_status) === "OFF" ||
+      normalizeStatus(row.spec_status) === "OFF"
+        ? "OFF"
+        : "ON"
+  }));
 }
 
 function normalizeLadderPrices(list) {
@@ -200,12 +199,12 @@ function normalizeComboItems(list) {
 }
 
 function pickEffectivePrice({ rule, rawItem, warehouseId, qty, ts }) {
-  let unitPrice = Number(rule?.regionalPrices?.[warehouseId]);
+  let unitPrice = Number(rawItem?.salePrice ?? rawItem?.price);
   if (!Number.isFinite(unitPrice)) {
-    unitPrice = Number(rule?.basePrice);
+    unitPrice = Number(rule?.regionalPrices?.[warehouseId]);
   }
   if (!Number.isFinite(unitPrice)) {
-    unitPrice = Number(rawItem?.price);
+    unitPrice = Number(rule?.basePrice);
   }
   unitPrice = toAmount(unitPrice, 0);
   const priceTags = [];
@@ -278,9 +277,7 @@ export function refreshCatalogStockByBatches(warehouseId, skuId) {
     return;
   }
   const summary = getSkuBatchSummary(warehouseId, skuId);
-  const nextStock = Number(summary.totalQty || 0);
-  raw.stock = nextStock;
-  updateCatalogStock(warehouseId, skuId, nextStock);
+  raw.stock = Number(summary.totalQty || 0);
 }
 
 export function listSpuCatalog({ status = "", limit = 500 } = {}) {
@@ -299,11 +296,7 @@ export function listSkuCatalog({ warehouseId = "", status = "", limit = 500 } = 
     .trim()
     .toUpperCase();
   const max = Math.max(1, Math.min(2000, Number(limit || 500)));
-  const warehouse = String(warehouseId || "").trim();
-  const source =
-    warehouse && Array.isArray(catalogByWarehouse[warehouse])
-      ? catalogByWarehouse[warehouse].map((item) => item.skuId)
-      : Array.from(skuRules.keys());
+  const source = Array.from(skuRules.keys());
   const list = [];
   const seen = new Set();
   for (const skuId of source) {
@@ -459,7 +452,8 @@ export function upsertSkuRule(input = {}) {
 }
 
 export function getWarehouseCatalogItems(warehouseId, { includeOffShelf = false, at = now() } = {}) {
-  const rawItems = catalogByWarehouse[String(warehouseId || "").trim()] || [];
+  const normalizedWarehouseId = String(warehouseId || "").trim();
+  const rawItems = listNewStoreCatalogItems(normalizedWarehouseId);
   return rawItems
     .map((rawItem) => {
       const rule = getSkuRule(rawItem.skuId);
@@ -481,6 +475,9 @@ export function getWarehouseCatalogItems(warehouseId, { includeOffShelf = false,
         giftRule: rule?.giftRule || null,
         addOnRules: Array.isArray(rule?.addOnRules) ? rule.addOnRules : [],
         effectivePrice: pricing.unitPrice,
+        salePrice: toAmount(rawItem.salePrice ?? pricing.unitPrice, pricing.unitPrice),
+        originalPrice: toAmount(rawItem.originalPrice ?? rawItem.price ?? pricing.unitPrice, pricing.unitPrice),
+        isFlashSale: Boolean(rawItem.isFlashSale),
         priceTags: pricing.priceTags,
         batchCount: batchSummary.batchCount,
         nearestExpireAt: batchSummary.nearestExpireAt
@@ -571,4 +568,3 @@ export function resolveSkuOrderLine({
     }
   };
 }
-

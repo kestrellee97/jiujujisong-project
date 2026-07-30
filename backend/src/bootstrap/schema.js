@@ -1,17 +1,9 @@
-// V2 重构 M1 Round 2：数据库 schema 集中
-// 来源：
-//   - 20260508_000_baseline：原 state-store.js + data.js#ensureCatalogSchema 中的 DDL（M1 新引入此 id 以纳入 schema_migrations 跟踪）
-//   - 20260508_001 ~ 003：原 migrations.js 内容逐字保留
-//
-// 规则：
-//   - SQL 字面量不优化、不合并、不改字段，与重构前完全一致（结构重构优先，DB 设计延后）
-//   - schema_migrations 表跟踪每条 migration 的 id；已 apply 过的跳过
-//   - 老库升级安全：所有 CREATE TABLE 都用 IF NOT EXISTS，已存在的表跳过；
-//                  schema_migrations 中未记录的 baseline id 会被插入但不会重跑 DDL（因为 IF NOT EXISTS）
+// V2-only database schema for rebuilt preprod/local databases.
+// Old warehouse/order/trade/shop/wechat/admin legacy tables are intentionally not created.
 
 const MIGRATIONS = [
   {
-    id: "20260508_000_baseline",
+    id: "20260623_001_v2_only_schema",
     sql: `
       CREATE TABLE IF NOT EXISTS state_kv (
         key TEXT PRIMARY KEY,
@@ -19,171 +11,481 @@ const MIGRATIONS = [
         updated_at INTEGER NOT NULL
       );
 
-      CREATE TABLE IF NOT EXISTS warehouses (
+      CREATE TABLE IF NOT EXISTS product_category (
         id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        city TEXT NOT NULL,
-        lat REAL NOT NULL,
-        lng REAL NOT NULL,
-        service_radius_km REAL NOT NULL,
-        business_hours TEXT NOT NULL,
+        category_name TEXT NOT NULL,
+        merchant_code TEXT NOT NULL DEFAULT '',
+        icon TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ON',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_product_category_status_sort
+        ON product_category(status, sort_order ASC);
 
-      CREATE TABLE IF NOT EXISTS warehouse_service_area_points (
-        warehouse_id TEXT NOT NULL,
-        point_order INTEGER NOT NULL,
-        lat REAL NOT NULL,
-        lng REAL NOT NULL,
-        PRIMARY KEY (warehouse_id, point_order),
-        FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
-      );
-
-      CREATE TABLE IF NOT EXISTS warehouse_catalog_items (
-        warehouse_id TEXT NOT NULL,
-        sku_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        price REAL NOT NULL,
-        stock INTEGER NOT NULL,
+      CREATE TABLE IF NOT EXISTS product_main_info (
+        id TEXT PRIMARY KEY,
+        merchant_code TEXT NOT NULL UNIQUE,
+        product_name TEXT NOT NULL,
+        short_title TEXT NOT NULL DEFAULT '',
+        subtitle TEXT NOT NULL DEFAULT '',
+        category_id TEXT NOT NULL,
+        brand TEXT NOT NULL DEFAULT '',
+        origin TEXT NOT NULL DEFAULT '',
         abv TEXT NOT NULL DEFAULT '',
+        is_flash_sale INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'ON',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
-        PRIMARY KEY (warehouse_id, sku_id),
-        FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+        FOREIGN KEY (category_id) REFERENCES product_category(id)
       );
+      CREATE INDEX IF NOT EXISTS idx_product_main_category_status
+        ON product_main_info(category_id, status, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_product_main_name
+        ON product_main_info(product_name);
 
-      CREATE INDEX IF NOT EXISTS idx_warehouse_catalog_items_sku
-        ON warehouse_catalog_items(sku_id);
-    `
-  },
-  {
-    id: "20260508_001_order_payment_relational_core",
-    sql: `
-      CREATE TABLE IF NOT EXISTS order_reservations (
-        reservation_token TEXT PRIMARY KEY,
-        warehouse_id TEXT NOT NULL,
-        status TEXT NOT NULL,
+      CREATE TABLE IF NOT EXISTS product_spec_price_info (
+        id TEXT PRIMARY KEY,
+        product_main_info_id TEXT NOT NULL,
+        sku_id TEXT NOT NULL UNIQUE,
+        spec_name TEXT NOT NULL,
+        sale_price_scaled INTEGER NOT NULL DEFAULT 0,
+        original_price_scaled INTEGER NOT NULL DEFAULT 0,
+        per_order_limit INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ON',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (product_main_info_id) REFERENCES product_main_info(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_product_spec_product_status
+        ON product_spec_price_info(product_main_info_id, status);
+
+      CREATE TABLE IF NOT EXISTS product_media_info (
+        id TEXT PRIMARY KEY,
+        product_main_info_id TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        media_url TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ON',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (product_main_info_id) REFERENCES product_main_info(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_product_media_product_type_sort
+        ON product_media_info(product_main_info_id, media_type, sort_order ASC);
+
+      CREATE TABLE IF NOT EXISTS product_text_info (
+        id TEXT PRIMARY KEY,
+        product_main_info_id TEXT NOT NULL,
+        text_type TEXT NOT NULL,
+        content TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ON',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (product_main_info_id) REFERENCES product_main_info(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_product_text_product_type_sort
+        ON product_text_info(product_main_info_id, text_type, sort_order ASC);
+
+      CREATE TABLE IF NOT EXISTS product_parameter_info (
+        id TEXT PRIMARY KEY,
+        product_main_info_id TEXT NOT NULL,
+        param_name TEXT NOT NULL,
+        param_value TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (product_main_info_id) REFERENCES product_main_info(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_product_parameter_product_sort
+        ON product_parameter_info(product_main_info_id, sort_order ASC);
+
+      CREATE TABLE IF NOT EXISTS store_main_info (
+        id TEXT PRIMARY KEY,
+        store_name TEXT NOT NULL,
+        city TEXT NOT NULL,
+        lat REAL NOT NULL,
+        lng REAL NOT NULL,
+        business_hours TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'ON',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_store_main_status_city
+        ON store_main_info(status, city);
+
+      CREATE TABLE IF NOT EXISTS store_service_area (
+        id TEXT PRIMARY KEY,
+        store_main_info_id TEXT NOT NULL,
+        is_point_area INTEGER NOT NULL DEFAULT 0,
+        service_radius REAL NOT NULL DEFAULT 5,
+        point_order INTEGER NOT NULL DEFAULT 0,
+        lat REAL,
+        lng REAL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (store_main_info_id) REFERENCES store_main_info(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_store_service_area_store_order
+        ON store_service_area(store_main_info_id, point_order ASC);
+
+      CREATE TABLE IF NOT EXISTS store_product_inventory (
+        id TEXT PRIMARY KEY,
+        store_main_info_id TEXT NOT NULL,
+        product_main_info_id TEXT NOT NULL,
+        product_spec_price_info_id TEXT NOT NULL,
+        stock_qty INTEGER NOT NULL DEFAULT 0,
+        reserved_qty INTEGER NOT NULL DEFAULT 0,
+        inventory_status TEXT NOT NULL DEFAULT 'OFF',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(store_main_info_id, product_spec_price_info_id),
+        FOREIGN KEY (store_main_info_id) REFERENCES store_main_info(id),
+        FOREIGN KEY (product_main_info_id) REFERENCES product_main_info(id),
+        FOREIGN KEY (product_spec_price_info_id) REFERENCES product_spec_price_info(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_store_inventory_store_status
+        ON store_product_inventory(store_main_info_id, inventory_status);
+      CREATE INDEX IF NOT EXISTS idx_store_inventory_product_spec
+        ON store_product_inventory(product_main_info_id, product_spec_price_info_id);
+
+      CREATE TABLE IF NOT EXISTS admin_account (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        role TEXT NOT NULL,
+        display_name TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_admin_account_role_status
+        ON admin_account(role, status);
+
+      CREATE TABLE IF NOT EXISTS admin_account_store (
+        id TEXT PRIMARY KEY,
+        admin_account_id TEXT NOT NULL,
+        store_main_info_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE(admin_account_id, store_main_info_id),
+        FOREIGN KEY (admin_account_id) REFERENCES admin_account(id),
+        FOREIGN KEY (store_main_info_id) REFERENCES store_main_info(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_admin_account_store_store
+        ON admin_account_store(store_main_info_id);
+
+      CREATE TABLE IF NOT EXISTS admin_session (
+        token TEXT PRIMARY KEY,
+        admin_account_id TEXT NOT NULL,
+        role TEXT NOT NULL,
         expires_at INTEGER NOT NULL,
         created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
+        FOREIGN KEY (admin_account_id) REFERENCES admin_account(id)
       );
-      CREATE INDEX IF NOT EXISTS idx_order_reservations_status_expires
-        ON order_reservations(status, expires_at);
+      CREATE INDEX IF NOT EXISTS idx_admin_session_account_expires
+        ON admin_session(admin_account_id, expires_at);
 
-      CREATE TABLE IF NOT EXISTS orders (
-        order_id TEXT PRIMARY KEY,
-        status TEXT NOT NULL,
-        warehouse_id TEXT NOT NULL,
-        customer_id TEXT NOT NULL DEFAULT '',
-        pay_expire_at INTEGER NOT NULL DEFAULT 0,
-        paid_at INTEGER NOT NULL DEFAULT 0,
-        completed_at INTEGER NOT NULL DEFAULT 0,
-        cancelled_at INTEGER NOT NULL DEFAULT 0,
+      CREATE TABLE IF NOT EXISTS user_main_info (
+        openid TEXT PRIMARY KEY,
+        unionid TEXT NOT NULL DEFAULT '',
+        session_key TEXT NOT NULL DEFAULT '',
+        nickname TEXT NOT NULL DEFAULT '',
+        avatar_url TEXT NOT NULL DEFAULT '',
+        last_login_at INTEGER NOT NULL DEFAULT 0,
+        auth_provider TEXT NOT NULL DEFAULT 'wechat_miniprogram',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_main_info_updated_at
+        ON user_main_info(updated_at DESC);
+
+
+      CREATE TABLE IF NOT EXISTS user_addresses (
+        address_id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        receiver_name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        city TEXT NOT NULL,
+        detail TEXT NOT NULL,
+        lat REAL NOT NULL,
+        lng REAL NOT NULL,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_addresses_user_default
+        ON user_addresses(user_id, is_default DESC, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS home_banner_info (
+        banner_id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        subtitle TEXT NOT NULL DEFAULT '',
+        image_url TEXT NOT NULL DEFAULT '',
+        link_type TEXT NOT NULL DEFAULT 'NONE',
+        link_value TEXT NOT NULL DEFAULT '',
+        merchant_code TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ON',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_home_banner_info_status_sort
+        ON home_banner_info(status, sort_order ASC);
+
+      CREATE TABLE IF NOT EXISTS order_status_dict (
+        status_code INTEGER PRIMARY KEY,
+        status_name TEXT NOT NULL,
+        status_desc TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT OR IGNORE INTO order_status_dict (status_code, status_name, status_desc, sort_order) VALUES
+        (10, 'PENDING_PAYMENT', 'Waiting for payment', 10),
+        (20, 'PAID', 'Paid and waiting for fulfillment', 20),
+        (30, 'FULFILLING', 'Fulfilling', 30),
+        (40, 'COMPLETED', 'Completed', 40),
+        (90, 'CANCELLED', 'Cancelled', 90);
+
+      CREATE TABLE IF NOT EXISTS order_main_info (
+        id TEXT PRIMARY KEY,
+        order_no TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL,
+        store_main_info_id TEXT NOT NULL DEFAULT '',
+        receiver_name TEXT NOT NULL,
+        receiver_phone TEXT NOT NULL,
+        receiver_address TEXT NOT NULL,
+        receiver_lat REAL,
+        receiver_lng REAL,
+        order_status INTEGER NOT NULL,
+        total_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        discount_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        payable_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        goods_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        delivery_fee_scaled INTEGER NOT NULL DEFAULT 0,
+        original_total_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        pay_expire_at INTEGER,
+        paid_at INTEGER,
+        fulfilling_at INTEGER,
+        completed_at INTEGER,
+        cancelled_at INTEGER,
+        cancel_reason TEXT NOT NULL DEFAULT '',
         dispatch_status TEXT NOT NULL DEFAULT 'NONE',
+        dispatch_queued_at INTEGER,
+        dispatch_accepted_at INTEGER,
+        dispatch_reassigned_at INTEGER,
+        dispatch_reassign_reason TEXT NOT NULL DEFAULT '',
         rider_id TEXT NOT NULL DEFAULT '',
+        rider_name TEXT NOT NULL DEFAULT '',
+        delivery_stage TEXT NOT NULL DEFAULT 'NONE',
+        picking_at INTEGER,
+        delivering_at INTEGER,
+        delivered_at INTEGER,
+        rider_last_location_json TEXT NOT NULL DEFAULT 'null',
+        rider_track_json TEXT NOT NULL DEFAULT '[]',
+        parent_trade_no TEXT NOT NULL DEFAULT '',
+        split_index INTEGER NOT NULL DEFAULT 0,
+        member_level TEXT NOT NULL DEFAULT 'BRONZE',
+        dispatch_priority INTEGER NOT NULL DEFAULT 0,
+        dispatch_priority_reason TEXT NOT NULL DEFAULT '',
+        member_reward_issued INTEGER NOT NULL DEFAULT 0,
+        member_reward_issued_at INTEGER,
+        member_reward_points INTEGER NOT NULL DEFAULT 0,
+        member_reward_user_id TEXT NOT NULL DEFAULT '',
+        reservation_token TEXT NOT NULL DEFAULT '',
+        stock_deduct_policy TEXT NOT NULL DEFAULT '',
+        stock_deducted INTEGER NOT NULL DEFAULT 0,
+        stock_deducted_at INTEGER,
+        coupon_json TEXT NOT NULL DEFAULT 'null',
+        channel_code TEXT NOT NULL DEFAULT 'DIRECT',
+        eta_minutes INTEGER,
+        base_eta_minutes INTEGER,
+        capacity_status TEXT NOT NULL DEFAULT '',
+        capacity_tip TEXT NOT NULL DEFAULT '',
+        active_order_count INTEGER NOT NULL DEFAULT 0,
+        gift_items_json TEXT NOT NULL DEFAULT '[]',
+        add_on_options_json TEXT NOT NULL DEFAULT '[]',
+        pricing_tags_json TEXT NOT NULL DEFAULT '[]',
+        route_provider TEXT NOT NULL DEFAULT '',
+        route_distance_km REAL,
+        linear_distance_km REAL,
+        risk_score REAL NOT NULL DEFAULT 0,
+        risk_tags_json TEXT NOT NULL DEFAULT '[]',
+        risk_review_required INTEGER NOT NULL DEFAULT 0,
+        real_name_verified INTEGER NOT NULL DEFAULT 0,
+        device_fingerprint TEXT NOT NULL DEFAULT '',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
+        FOREIGN KEY (order_status) REFERENCES order_status_dict(status_code)
       );
-      CREATE INDEX IF NOT EXISTS idx_orders_status_created_at
-        ON orders(status, created_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_orders_warehouse_status
-        ON orders(warehouse_id, status);
+      CREATE INDEX IF NOT EXISTS idx_order_main_store_status_created
+        ON order_main_info(store_main_info_id, order_status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_order_main_user_created
+        ON order_main_info(user_id, created_at DESC);
 
-      CREATE TABLE IF NOT EXISTS order_payment_locks (
-        order_id TEXT PRIMARY KEY,
-        warehouse_id TEXT NOT NULL,
-        active INTEGER NOT NULL DEFAULT 1,
+      CREATE TABLE IF NOT EXISTS order_item_info (
+        id TEXT PRIMARY KEY,
+        order_main_info_id TEXT NOT NULL,
+        product_main_info_id TEXT NOT NULL,
+        product_spec_price_info_id TEXT NOT NULL,
+        sku_id_snapshot TEXT NOT NULL,
+        product_name_snapshot TEXT NOT NULL,
+        spec_name_snapshot TEXT NOT NULL,
+        unit_price_scaled_snapshot INTEGER NOT NULL DEFAULT 0,
+        original_unit_price_scaled_snapshot INTEGER NOT NULL DEFAULT 0,
+        actual_unit_paid_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        qty INTEGER NOT NULL,
+        line_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        original_line_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        actual_line_paid_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        merchant_code_snapshot TEXT NOT NULL DEFAULT '',
+        abv_snapshot TEXT NOT NULL DEFAULT '',
+        image_snapshot TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (order_main_info_id) REFERENCES order_main_info(id),
+        FOREIGN KEY (product_main_info_id) REFERENCES product_main_info(id),
+        FOREIGN KEY (product_spec_price_info_id) REFERENCES product_spec_price_info(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_order_item_order
+        ON order_item_info(order_main_info_id);
+      CREATE INDEX IF NOT EXISTS idx_order_item_product_spec
+        ON order_item_info(product_spec_price_info_id);
+
+      CREATE TABLE IF NOT EXISTS order_payment_info (
+        id TEXT PRIMARY KEY,
+        order_main_info_id TEXT NOT NULL,
+        payment_no TEXT NOT NULL UNIQUE,
+        transaction_id TEXT NOT NULL DEFAULT '',
+        payment_status TEXT NOT NULL,
+        paid_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        paid_at INTEGER,
+        callback_at INTEGER,
+        created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
+        FOREIGN KEY (order_main_info_id) REFERENCES order_main_info(id)
       );
-      CREATE INDEX IF NOT EXISTS idx_order_payment_locks_warehouse_active
-        ON order_payment_locks(warehouse_id, active);
+      CREATE INDEX IF NOT EXISTS idx_order_payment_order
+        ON order_payment_info(order_main_info_id);
+      CREATE INDEX IF NOT EXISTS idx_order_payment_transaction
+        ON order_payment_info(transaction_id);
 
-      CREATE TABLE IF NOT EXISTS after_sale_tickets (
-        after_sale_id TEXT PRIMARY KEY,
-        order_id TEXT NOT NULL,
-        type TEXT NOT NULL,
-        status TEXT NOT NULL,
+      CREATE TABLE IF NOT EXISTS order_inventory_reservation (
+        id TEXT PRIMARY KEY,
+        reservation_token TEXT NOT NULL,
+        order_main_info_id TEXT,
+        store_main_info_id TEXT NOT NULL,
+        product_main_info_id TEXT NOT NULL,
+        product_spec_price_info_id TEXT NOT NULL,
+        sku_id_snapshot TEXT NOT NULL,
+        product_name_snapshot TEXT NOT NULL DEFAULT '',
+        unit_price_scaled_snapshot INTEGER NOT NULL DEFAULT 0,
+        actual_unit_paid_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        line_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        actual_line_paid_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        reserved_qty INTEGER NOT NULL,
+        reservation_status TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        selected_address_text TEXT NOT NULL DEFAULT '',
+        receiver_lat REAL,
+        receiver_lng REAL,
+        goods_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        delivery_fee_scaled INTEGER NOT NULL DEFAULT 0,
+        original_total_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        discount_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        total_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        payable_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        coupon_json TEXT NOT NULL DEFAULT 'null',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (order_main_info_id) REFERENCES order_main_info(id),
+        FOREIGN KEY (store_main_info_id) REFERENCES store_main_info(id),
+        FOREIGN KEY (product_main_info_id) REFERENCES product_main_info(id),
+        FOREIGN KEY (product_spec_price_info_id) REFERENCES product_spec_price_info(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_order_reservation_token_status
+        ON order_inventory_reservation(reservation_token, reservation_status);
+      CREATE INDEX IF NOT EXISTS idx_order_reservation_expires
+        ON order_inventory_reservation(reservation_status, expires_at);
+
+      CREATE TABLE IF NOT EXISTS after_sale_main_info (
+        id TEXT PRIMARY KEY,
+        after_sale_no TEXT NOT NULL UNIQUE,
+        order_main_info_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        after_sale_type TEXT NOT NULL,
+        after_sale_status TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        requested_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        approved_amount_scaled INTEGER NOT NULL DEFAULT 0,
         refund_status TEXT NOT NULL DEFAULT 'NONE',
         reverse_status TEXT NOT NULL DEFAULT 'NONE',
         resend_status TEXT NOT NULL DEFAULT 'NONE',
+        logistics_no TEXT NOT NULL DEFAULT '',
+        reverse_waybill_no TEXT NOT NULL DEFAULT '',
+        refund_done_at INTEGER,
+        reverse_picked_at INTEGER,
+        reverse_received_at INTEGER,
+        reverse_restocked_at INTEGER,
+        resend_shipped_at INTEGER,
+        resend_delivered_at INTEGER,
+        review_remark TEXT NOT NULL DEFAULT '',
+        review_evidence_images_json TEXT NOT NULL DEFAULT '[]',
+        complete_remark TEXT NOT NULL DEFAULT '',
+        reviewer TEXT NOT NULL DEFAULT '',
+        operator TEXT NOT NULL DEFAULT '',
+        remind_count INTEGER NOT NULL DEFAULT 0,
+        last_reminded_at INTEGER,
+        logs_json TEXT NOT NULL DEFAULT '[]',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
+        FOREIGN KEY (order_main_info_id) REFERENCES order_main_info(id)
       );
-      CREATE INDEX IF NOT EXISTS idx_after_sale_tickets_order
-        ON after_sale_tickets(order_id, created_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_after_sale_tickets_status
-        ON after_sale_tickets(status, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_after_sale_main_order_created
+        ON after_sale_main_info(order_main_info_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_after_sale_main_status_updated
+        ON after_sale_main_info(after_sale_status, updated_at DESC);
 
-      CREATE TABLE IF NOT EXISTS refund_reconcile_runs (
-        run_id TEXT PRIMARY KEY,
-        mode TEXT NOT NULL,
-        trigger TEXT NOT NULL,
-        run_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
+      CREATE TABLE IF NOT EXISTS after_sale_item_info (
+        id TEXT PRIMARY KEY,
+        after_sale_main_info_id TEXT NOT NULL,
+        order_item_info_id TEXT NOT NULL,
+        product_main_info_id TEXT NOT NULL,
+        product_spec_price_info_id TEXT NOT NULL,
+        sku_id_snapshot TEXT NOT NULL,
+        product_name_snapshot TEXT NOT NULL,
+        spec_name_snapshot TEXT NOT NULL,
+        qty INTEGER NOT NULL,
+        refund_amount_scaled INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (after_sale_main_info_id) REFERENCES after_sale_main_info(id),
+        FOREIGN KEY (order_item_info_id) REFERENCES order_item_info(id),
+        FOREIGN KEY (product_main_info_id) REFERENCES product_main_info(id),
+        FOREIGN KEY (product_spec_price_info_id) REFERENCES product_spec_price_info(id)
       );
-      CREATE INDEX IF NOT EXISTS idx_refund_reconcile_runs_run_at
-        ON refund_reconcile_runs(run_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_after_sale_item_after_sale
+        ON after_sale_item_info(after_sale_main_info_id);
 
-      CREATE TABLE IF NOT EXISTS payment_callbacks (
-        transaction_id TEXT PRIMARY KEY,
-        order_id TEXT NOT NULL,
-        callback_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_payment_callbacks_order
-        ON payment_callbacks(order_id, callback_at DESC);
-
-      CREATE TABLE IF NOT EXISTS payment_refund_requests (
-        refund_id TEXT PRIMARY KEY,
-        order_id TEXT NOT NULL,
-        after_sale_id TEXT NOT NULL,
-        mode TEXT NOT NULL,
+      CREATE TABLE IF NOT EXISTS refund_info (
+        id TEXT PRIMARY KEY,
+        after_sale_main_info_id TEXT NOT NULL,
+        order_main_info_id TEXT NOT NULL,
+        refund_no TEXT NOT NULL UNIQUE,
+        third_refund_no TEXT NOT NULL DEFAULT '',
+        refund_status TEXT NOT NULL,
+        refund_amount_scaled INTEGER NOT NULL DEFAULT 0,
         requested_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_payment_refund_requests_order
-        ON payment_refund_requests(order_id, requested_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_payment_refund_requests_after_sale
-        ON payment_refund_requests(after_sale_id, requested_at DESC);
-
-      CREATE TABLE IF NOT EXISTS payment_refund_callbacks (
-        refund_id TEXT PRIMARY KEY,
-        after_sale_id TEXT NOT NULL,
-        success INTEGER NOT NULL,
-        callback_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_payment_refund_callbacks_after_sale
-        ON payment_refund_callbacks(after_sale_id, callback_at DESC);
-    `
-  },
-  {
-    id: "20260508_002_trade_member_coupon_marketing_relational",
-    sql: `
-      CREATE TABLE IF NOT EXISTS trade_carts (
-        user_id TEXT PRIMARY KEY,
-        updated_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_trade_carts_updated_at
-        ON trade_carts(updated_at DESC);
-
-      CREATE TABLE IF NOT EXISTS trade_orders (
-        trade_no TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        status TEXT NOT NULL,
+        done_at INTEGER,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
+        FOREIGN KEY (after_sale_main_info_id) REFERENCES after_sale_main_info(id),
+        FOREIGN KEY (order_main_info_id) REFERENCES order_main_info(id)
       );
-      CREATE INDEX IF NOT EXISTS idx_trade_orders_user_created_at
-        ON trade_orders(user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_refund_info_after_sale
+        ON refund_info(after_sale_main_info_id);
+      CREATE INDEX IF NOT EXISTS idx_refund_info_order
+        ON refund_info(order_main_info_id);
 
       CREATE TABLE IF NOT EXISTS members (
         user_id TEXT PRIMARY KEY,
@@ -357,11 +659,7 @@ const MIGRATIONS = [
       );
       CREATE INDEX IF NOT EXISTS idx_mkt_new_user_gift_claims_user
         ON marketing_new_user_gift_claims(user_id, claimed_at DESC);
-    `
-  },
-  {
-    id: "20260508_003_platform_support_relational",
-    sql: `
+
       CREATE TABLE IF NOT EXISTS pc_spus (
         spu_id TEXT PRIMARY KEY,
         status TEXT NOT NULL,
@@ -513,12 +811,7 @@ const MIGRATIONS = [
         updated_at INTEGER NOT NULL,
         payload_json TEXT NOT NULL
       );
-    `
-  },
-  {
-    // post-v2 #5: riders 池从硬编码 fixture 迁数据库
-    id: "20260517_004_post_v2_riders",
-    sql: `
+
       CREATE TABLE IF NOT EXISTS riders (
         rider_id TEXT PRIMARY KEY,
         rider_name TEXT NOT NULL,

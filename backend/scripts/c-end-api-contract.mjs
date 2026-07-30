@@ -88,6 +88,15 @@ async function runContract() {
   if (detail?.goods?.skuId !== report.firstSkuId) {
     throw new Error("product detail mismatch");
   }
+  if (!detail?.goods?.mainImage || !Array.isArray(detail?.detail?.images) || detail.detail.images.length < 1) {
+    throw new Error("product detail images missing");
+  }
+  if (!Array.isArray(detail?.detail?.detailImages) || detail.detail.detailImages.length < 1) {
+    throw new Error("product detail content images missing");
+  }
+  if (!Array.isArray(detail?.detail?.parameters) || detail.detail.parameters.length < 2) {
+    throw new Error("product detail parameters missing");
+  }
 
   const address = await must("/api/address/upsert", "POST", {
     receiverName: "接口验收用户",

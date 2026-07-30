@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" role="img" aria-label="请替换为微信小程序二维码">
+  <rect width="720" height="720" fill="#fff"/>
+  <rect x="40" y="40" width="640" height="640" rx="26" fill="#fff" stroke="#211815" stroke-width="12"/>
+  <g fill="#211815">
+    <rect x="88" y="88" width="150" height="150" rx="8"/>
+    <rect x="482" y="88" width="150" height="150" rx="8"/>
+    <rect x="88" y="482" width="150" height="150" rx="8"/>
+  </g>
+  <g fill="#fff">
+    <rect x="124" y="124" width="78" height="78" rx="4"/>
+    <rect x="518" y="124" width="78" height="78" rx="4"/>
+    <rect x="124" y="518" width="78" height="78" rx="4"/>
+  </g>
+  <g fill="#211815">
+    <rect x="296" y="92" width="48" height="48"/>
+    <rect x="392" y="92" width="48" height="48"/>
+    <rect x="296" y="188" width="96" height="48"/>
+    <rect x="438" y="284" width="48" height="48"/>
+    <rect x="534" y="284" width="96" height="48"/>
+    <rect x="284" y="332" width="48" height="48"/>
+    <rect x="380" y="332" width="48" height="96"/>
+    <rect x="486" y="380" width="48" height="48"/>
+    <rect x="584" y="380" width="48" height="96"/>
+    <rect x="284" y="486" width="96" height="48"/>
+    <rect x="428" y="486" width="48" height="48"/>
+    <rect x="526" y="526" width="106" height="48"/>
+    <rect x="284" y="584" width="48" height="48"/>
+    <rect x="380" y="584" width="96" height="48"/>
+  </g>
+  <circle cx="360" cy="360" r="86" fill="#9f241f"/>
+  <text x="360" y="346" text-anchor="middle" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#fffaf2">小程序</text>
+  <text x="360" y="392" text-anchor="middle" font-family="Arial, sans-serif" font-size="28" fill="#fffaf2">二维码</text>
+  <text x="360" y="686" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" fill="#7b6757">替换 public/mini-program-qr.svg 为正式小程序码</text>
+</svg>

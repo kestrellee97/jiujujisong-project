@@ -19,8 +19,9 @@ import { parseLatLng } from "../utils/lbs.js";
 import { logWarn } from "../utils/logger.js";
 import { appendAuditLog } from "../services/audit/audit.service.js";
 import { resolveActor, requireRoles } from "../middlewares/auth.js";
+import { canAccessWarehouse, requireAdminRole } from "../services/admin/admin-auth.service.js";
 import { DISPATCH_WAITING_TIMEOUT_MINUTES } from "../config/constants.js";
-import { warehouses } from "../services/warehouse/data.service.js";
+import { getStoreById, listStores } from "../services/store/store-admin.service.js";
 import { buildDispatchDecision } from "../services/warehouse/warehouse.service.js";
 import {
   ensureRiderCapacityAvailable,
@@ -41,6 +42,29 @@ import { broadcastOrderUpdate, toOrderResponse } from "../services/order/present
 
 const router = Router();
 
+function listDispatchWarehousesForAccess() {
+  return listStores().map((store) => ({
+    id: String(store.id || ""),
+    city: String(store.city || "")
+  }));
+}
+
+function requireDispatchBoardSession(req, res, next) {
+  const result = requireAdminRole(req, ["admin", "merchant", "warehouse", "ops"]);
+  if (!result.ok) {
+    return res.status(result.statusCode).json(result.body);
+  }
+  return next();
+}
+
+function accountAsRider(session) {
+  const account = session?.account || {};
+  return {
+    riderId: String(account.accountId || account.username || "").trim(),
+    riderName: String(account.displayName || account.username || account.accountId || "后台账号").trim()
+  };
+}
+
 router.get("/api/dispatch/capacity/status", (req, res) => {
   const warehouseId = String(req.query.warehouseId || "").trim();
   if (!warehouseId) {
@@ -49,7 +73,7 @@ router.get("/api/dispatch/capacity/status", (req, res) => {
       message: "缺少 warehouseId"
     });
   }
-  const warehouse = warehouses.find((item) => item.id === warehouseId);
+  const warehouse = getStoreById(warehouseId);
   if (!warehouse) {
     return res.status(404).json({
       code: "WAREHOUSE_NOT_FOUND",
@@ -86,7 +110,7 @@ router.get("/api/riders", (_req, res) => {
   });
 });
 
-router.get("/api/dispatch/riders/workload", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
+router.get("/api/dispatch/riders/workload", requireRoles(["ops", "warehouse", "merchant", "admin"]), (req, res) => {
   const includeInactive = String(req.query.includeInactive || "") === "1";
   const items = listRiderWorkloads({ includeInactive });
   return res.json({
@@ -96,9 +120,37 @@ router.get("/api/dispatch/riders/workload", requireRoles(["ops", "warehouse", "a
   });
 });
 
-router.get("/api/dispatch/board", (_req, res) => {
+router.get("/api/dispatch/board", requireDispatchBoardSession, (req, res) => {
+  const session = req.adminSession;
+  const warehouseId = String(req.query.warehouseId || "").trim();
+  const mineOnly = ["1", "true", "yes"].includes(String(req.query.mine || "").toLowerCase());
+  const sessionRider = accountAsRider(session);
+  if (warehouseId && !canAccessWarehouse(session, warehouseId)) {
+    return res.status(403).json({ code: "FORBIDDEN", message: "当前账号无权查看该店铺履约看板" });
+  }
+  const allowedWarehouseIds =
+    session.account.role === "admin"
+      ? new Set(listDispatchWarehousesForAccess().map((item) => item.id))
+      : new Set(session.account.warehouseIds || []);
+  const pendingOnly = ["1", "true", "yes"].includes(String(req.query.pendingOnly || "").toLowerCase());
   const boardOrders = listOrders({ limit: 200 })
-    .filter((order) => order.status === "PAID" || order.status === "FULFILLING")
+    .filter((order) => {
+      const orderWarehouseId = String(order.warehouseId || "");
+      if (warehouseId && orderWarehouseId !== warehouseId) return false;
+      if (!warehouseId && !allowedWarehouseIds.has(orderWarehouseId)) return false;
+      if (
+        mineOnly &&
+        String(order.riderId || "") !== sessionRider.riderId &&
+        String(order.riderId || "") !== String(session.account.username || "")
+      ) {
+        return false;
+      }
+      if (pendingOnly) {
+        const dispatchStatus = String(order.dispatchStatus || "WAITING_ACCEPT").toUpperCase();
+        return order.status === "PAID" && (!dispatchStatus || dispatchStatus === "WAITING_ACCEPT");
+      }
+      return order.status === "PAID" || order.status === "FULFILLING";
+    })
     .sort((a, b) => {
       const priorityDiff = Number(b.dispatchPriority || 0) - Number(a.dispatchPriority || 0);
       if (priorityDiff !== 0) {
@@ -114,27 +166,22 @@ router.get("/api/dispatch/board", (_req, res) => {
   });
 });
 
-router.post("/api/dispatch/accept", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
+router.post("/api/dispatch/accept", requireDispatchBoardSession, (req, res) => {
+  const session = req.adminSession;
   const orderId = String(req.body?.orderId || "");
-  const riderId = String(req.body?.riderId || "");
-  const riderName = String(req.body?.riderName || "");
-  if (!orderId || !riderId || !riderName) {
-    return res.status(400).json({ code: "INVALID_DISPATCH_REQUEST", message: "缺少 orderId 或骑手信息" });
+  const rider = accountAsRider(session);
+  if (!orderId) {
+    return res.status(400).json({ code: "INVALID_DISPATCH_REQUEST", message: "缺少 orderId" });
   }
-  if (!getOrder(orderId)) {
+  const order = getOrder(orderId);
+  if (!order) {
     return res.status(404).json({ code: "ORDER_NOT_FOUND", message: "订单不存在" });
   }
-
-  const capacityCheck = ensureRiderCapacityAvailable({ riderId, orderId });
-  if (!capacityCheck.ok) {
-    return res.status(409).json({
-      code: capacityCheck.code,
-      message: capacityCheck.message,
-      workload: capacityCheck.workload || null
-    });
+  if (!canAccessWarehouse(session, order.warehouseId)) {
+    return res.status(403).json({ code: "FORBIDDEN", message: "当前账号无权接该店铺订单" });
   }
 
-  const result = acceptDispatch(orderId, { riderId, riderName });
+  const result = acceptDispatch(orderId, rider);
   if (!result.ok) {
     return res.status(result.code === "ORDER_NOT_FOUND" ? 404 : 400).json({
       code: result.code,
@@ -145,7 +192,7 @@ router.post("/api/dispatch/accept", requireRoles(["ops", "warehouse", "admin"]),
   return res.json({ ok: true, order: toOrderResponse(result.order) });
 });
 
-router.post("/api/dispatch/reassign", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
+router.post("/api/dispatch/reassign", requireRoles(["ops", "warehouse", "merchant", "admin"]), (req, res) => {
   const orderId = String(req.body?.orderId || "");
   const riderId = String(req.body?.riderId || "");
   const riderName = String(req.body?.riderName || "");
@@ -177,7 +224,7 @@ router.post("/api/dispatch/reassign", requireRoles(["ops", "warehouse", "admin"]
   return res.json({ ok: true, order: toOrderResponse(result.order) });
 });
 
-router.post("/api/dispatch/timeout/reassign/run", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
+router.post("/api/dispatch/timeout/reassign/run", requireRoles(["ops", "warehouse", "merchant", "admin"]), (req, res) => {
   const actor = req.actor || resolveActor(req);
   const timeoutMinutes =
     req.body?.timeoutMinutes === undefined
@@ -215,7 +262,7 @@ router.post("/api/dispatch/timeout/reassign/run", requireRoles(["ops", "warehous
   });
 });
 
-router.post("/api/dispatch/stage", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
+router.post("/api/dispatch/stage", requireRoles(["ops", "warehouse", "merchant", "admin"]), (req, res) => {
   const actor = req.actor || resolveActor(req);
   const orderId = String(req.body?.orderId || "");
   const deliveryStage = String(req.body?.deliveryStage || "");
@@ -245,7 +292,7 @@ router.post("/api/dispatch/stage", requireRoles(["ops", "warehouse", "admin"]), 
   return res.json({ ok: true, order: toOrderResponse(result.order) });
 });
 
-router.post("/api/dispatch/rider/location", requireRoles(["ops", "warehouse", "admin"]), (req, res) => {
+router.post("/api/dispatch/rider/location", requireRoles(["ops", "warehouse", "merchant", "admin"]), (req, res) => {
   const orderId = String(req.body?.orderId || "");
   if (!orderId) {
     return res.status(400).json({ code: "INVALID_RIDER_LOCATION", message: "缺少 orderId" });

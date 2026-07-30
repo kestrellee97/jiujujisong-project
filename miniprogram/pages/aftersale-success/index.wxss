@@ -1,0 +1,150 @@
+.page {
+  min-height: 100vh;
+  padding: 32rpx 24rpx 160rpx;
+}
+
+.top-notice,
+.ticket-card {
+  margin-bottom: 18rpx;
+}
+
+.success-card {
+  margin-bottom: 18rpx;
+  padding: 54rpx 34rpx;
+  border-radius: var(--r-lg);
+  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-600) 100%);
+  color: var(--on-solid);
+  text-align: center;
+  box-shadow: var(--shadow-brand);
+}
+
+.success-icon {
+  width: 86rpx;
+  height: 86rpx;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 54rpx;
+  font-weight: 900;
+}
+
+.success-title {
+  margin-top: 22rpx;
+  font-size: 38rpx;
+  font-weight: 900;
+}
+
+.success-sub {
+  margin-top: 12rpx;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: var(--fs-13);
+  line-height: 1.6;
+}
+
+.section-title {
+  color: var(--ink-1);
+  font-size: var(--fs-17);
+  font-weight: 900;
+}
+
+.progress-row {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 20rpx;
+}
+
+.dot {
+  width: 24rpx;
+  height: 24rpx;
+  margin-top: 8rpx;
+  border-radius: 50%;
+  background: var(--line-2);
+}
+
+.progress-row.done .dot {
+  background: var(--brand);
+}
+
+.progress-row.current .dot {
+  background: var(--warning);
+  box-shadow: 0 0 0 8rpx rgba(231, 22, 25, 0.16);
+}
+
+.progress-title {
+  color: var(--ink-1);
+  font-size: var(--fs-14);
+  font-weight: 900;
+}
+
+.progress-desc {
+  margin-top: 6rpx;
+  color: var(--ink-3);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 18rpx;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid var(--line);
+}
+
+.info-row:last-child {
+  border-bottom: 0;
+}
+
+.label {
+  flex-shrink: 0;
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+}
+
+.value {
+  min-width: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-13);
+  font-weight: 800;
+  text-align: right;
+  word-break: break-all;
+}
+
+.bottom-actions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14rpx;
+  padding: 18rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 -12rpx 36rpx rgba(15, 23, 42, 0.08);
+}
+
+.outline-btn,
+.primary-btn {
+  height: 84rpx;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-14);
+  font-weight: 900;
+}
+
+.outline-btn {
+  border: 1rpx solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink-1);
+}
+
+.primary-btn {
+  border-color: transparent;
+  background: linear-gradient(95deg, var(--brand) 0%, var(--brand-600) 100%);
+  color: var(--on-solid);
+  box-shadow: var(--shadow-brand);
+}
+

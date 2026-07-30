@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="theme-color" content="#f8f3ec" />
+    <title>打开酒局急送小程序</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="page-shell">
+      <section class="hero" aria-label="小程序落地页">
+        <div class="brand-row">
+          <span class="brand-mark">酒</span>
+          <span class="brand-name">酒局急送</span>
+        </div>
+
+        <div class="content">
+          <p class="eyebrow">微信小程序</p>
+          <h1>长按识别或保存二维码</h1>
+          <p class="subtitle">从小红书、微博、抖音打开时，请长按二维码保存，再到微信扫一扫打开小程序。</p>
+
+          <div class="qr-panel">
+            <img id="qrImage" class="qr-image" src="/mini-program-qr.svg" alt="酒局酒事微信小程序二维码" />
+            <p class="qr-caption">长按二维码图片</p>
+          </div>
+
+          <div class="actions">
+            <a id="openMiniProgram" class="primary-action" href="#" role="button">打开微信小程序</a>
+            <button id="saveTipButton" class="secondary-action" type="button">保存二维码</button>
+          </div>
+
+          <div id="platformTip" class="tip" role="status">
+            <strong>当前浏览器提示</strong>
+            <span>如果不能直接跳转，请长按二维码保存图片，然后打开微信扫码。</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" aria-live="polite"></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

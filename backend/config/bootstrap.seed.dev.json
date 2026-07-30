@@ -1,37 +1,64 @@
 {
-  "warehouses": [
+  "stores": [
     {
-      "id": "wh-dev-sh-jg-001",
-      "name": "开发-静安前置仓",
-      "city": "上海",
+      "id": "store-dev-001",
+      "name": "Dev Store 001",
+      "city": "Shanghai",
       "lat": 31.23331,
       "lng": 121.4597,
       "serviceRadiusKm": 5,
       "businessHours": "00:00-23:59",
       "serviceAreaPolygon": [
-        [31.255, 121.435],
-        [31.255, 121.495],
-        [31.215, 121.505],
-        [31.205, 121.445]
+        [
+          31.255,
+          121.435
+        ],
+        [
+          31.255,
+          121.495
+        ],
+        [
+          31.215,
+          121.505
+        ],
+        [
+          31.205,
+          121.445
+        ]
       ]
     }
   ],
-  "catalogItems": [
+  "products": [
     {
-      "warehouseId": "wh-dev-sh-jg-001",
       "skuId": "sku-001",
-      "name": "青岛经典 500ml*12",
-      "price": 79,
-      "stock": 100,
-      "abv": "4.3%"
+      "merchantCode": "sku-001",
+      "name": "Test Beer 500ml*12",
+      "shortTitle": "Test Beer 500ml*12",
+      "salePrice": 79,
+      "originalPrice": 89,
+      "abv": "4.3%",
+      "isFlashSale": true
     },
     {
-      "warehouseId": "wh-dev-sh-jg-001",
       "skuId": "sku-004",
-      "name": "1664 白啤 330ml*24",
-      "price": 138,
-      "stock": 80,
+      "merchantCode": "sku-004",
+      "name": "Test Blanc 330ml*24",
+      "shortTitle": "Test Blanc 330ml*24",
+      "salePrice": 138,
+      "originalPrice": 158,
       "abv": "5%"
+    }
+  ],
+  "inventory": [
+    {
+      "storeId": "store-dev-001",
+      "skuId": "sku-001",
+      "stock": 100
+    },
+    {
+      "storeId": "store-dev-001",
+      "skuId": "sku-004",
+      "stock": 80
     }
   ]
 }

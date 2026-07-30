@@ -1,0 +1,54 @@
+.login-page {
+  min-height: 100vh;
+  padding: 72rpx 32rpx;
+}
+
+.login-panel {
+  padding: 36rpx;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+.eyebrow {
+  color: var(--brand);
+  font-size: var(--fs-11);
+  font-weight: 900;
+  letter-spacing: 0;
+}
+
+.title {
+  margin-top: 12rpx;
+  color: var(--ink-1);
+  font-size: var(--fs-24);
+  font-weight: 900;
+}
+
+.sub {
+  margin: 12rpx 0 28rpx;
+  color: var(--ink-3);
+  font-size: var(--fs-13);
+  line-height: 1.6;
+}
+
+.input {
+  height: 88rpx;
+  margin-bottom: 18rpx;
+  padding: 0 24rpx;
+  border: 1rpx solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font-size: var(--fs-14);
+}
+
+.error {
+  margin-top: 18rpx;
+  color: var(--error);
+  font-size: var(--fs-13);
+}
+
+.hint {
+  margin-top: 22rpx;
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+}

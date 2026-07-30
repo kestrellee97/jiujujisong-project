@@ -17,7 +17,7 @@
 //  D.4 的 handleWechatPaymentCallback 同逻辑。）
 
 import { Router } from "express";
-import { warehouses } from "../services/warehouse/data.service.js";
+import { listStores } from "../services/store/store-admin.service.js";
 
 import {
   AFTERSALE_PROCESS_SLA_HOURS,
@@ -278,7 +278,7 @@ function buildOpsDashboardOverview({
   const rangeDays = Math.max(1, Math.min(30, Number(windowDays || 7)));
   const fromTs = nowTs - rangeDays * 24 * 3600 * 1000;
   const warehouseCityMap = new Map(
-    warehouses.map((wh) => [String(wh.id || ""), String(wh.city || "")])
+    listStores().map((wh) => [String(wh.id || ""), String(wh.city || "")])
   );
   const scopedWarehouseId = String(scope.warehouseId || warehouseId || "").trim();
   const scopedCity = String(scope.city || city || "").trim();

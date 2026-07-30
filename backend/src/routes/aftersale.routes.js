@@ -22,6 +22,7 @@ import {
   getAfterSaleTicket,
   listAfterSaleTickets,
   progressAfterSaleTicket,
+  remindAfterSaleTicket,
   reviewAfterSaleTicket
 } from "../services/aftersale/review.service.js";
 import {
@@ -38,6 +39,10 @@ import { recordRefundFinanceLedger } from "../services/aftersale/refund-ledger.s
 import { toAfterSaleResponse } from "../services/aftersale/presenter.js";
 import { getOrder } from "../services/order/order.service.js";
 import {
+  canAccessWarehouse,
+  resolveAdminSession
+} from "../services/admin/admin-auth.service.js";
+import {
   getWechatRefundMode,
   requestWechatRefund,
   submitWechatRefund
@@ -49,12 +54,165 @@ const inFlightRefundRequests = new Set();
 
 const router = Router();
 
+function getAdminSessionFromRequest(req) {
+  return resolveAdminSession(String(req.headers["x-admin-token"] || ""));
+}
+
+function canAccessAfterSaleTicket(req, ticket) {
+  const actor = req.actor || resolveActor(req);
+  if (!ticket) return false;
+  if (actor.role === "customer") {
+    return String(ticket.applicant || "") === String(actor.operator || "");
+  }
+  if (actor.role === "admin" || actor.role === "merchant") {
+    const session = getAdminSessionFromRequest(req);
+    if (!session) return false;
+    if (session.account.role === "admin") return true;
+    const order = getOrder(ticket.orderId);
+    return Boolean(order?.warehouseId && canAccessWarehouse(session, order.warehouseId));
+  }
+  return true;
+}
+
+function filterTicketsByActor(req, tickets = []) {
+  const actor = req.actor || resolveActor(req);
+  if (actor.role === "customer") {
+    return tickets.filter((ticket) => String(ticket.applicant || "") === String(actor.operator || ""));
+  }
+  if (actor.role === "admin" || actor.role === "merchant") {
+    return tickets.filter((ticket) => canAccessAfterSaleTicket(req, ticket));
+  }
+  return tickets;
+}
+
+function toMoney(value) {
+  const num = Number(value || 0);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Number(num.toFixed(2));
+}
+
+function buildRequestedAfterSaleItems(order = {}, rawItems = [], fallbackAmount = 0) {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    return { items: [], requestedAmount: toMoney(fallbackAmount) };
+  }
+  const orderItems = Array.isArray(order.items) ? order.items : [];
+  const orderItemMap = new Map(orderItems.map((item) => [String(item.skuId || ""), item]));
+  const completedQtyMap = getCompletedAfterSaleQtyBySku(order.orderId);
+  const overLimitItems = [];
+  const items = rawItems
+    .map((raw) => {
+      const skuId = String(raw?.skuId || "").trim();
+      const source = orderItemMap.get(skuId);
+      if (!skuId || !source) return null;
+      const orderQty = Math.max(0, Number(source.qty || source.quantity || 0));
+      const completedQty = Math.max(0, Number(completedQtyMap.get(skuId) || 0));
+      const availableQty = Math.max(0, orderQty - completedQty);
+      const requestedQty = Math.max(0, Number(raw?.qty || 0));
+      if (requestedQty > availableQty) {
+        overLimitItems.push({
+          skuId,
+          name: String(source.name || raw?.name || skuId),
+          requestedQty,
+          availableQty,
+          completedQty
+        });
+      }
+      const selectedQty = Math.max(0, Math.min(availableQty, requestedQty));
+      if (selectedQty <= 0) return null;
+      const sourceLineAmount = toMoney(source.lineAmount || 0);
+      const sourceActualLineAmount = toMoney(source.actualLinePaidAmount ?? sourceLineAmount);
+      const sourceActualUnitPrice = toMoney(
+        source.actualUnitPaidAmount ??
+          (orderQty > 0 ? sourceActualLineAmount / orderQty : source.price || 0)
+      );
+      const selectedLineAmount = selectedQty >= orderQty
+        ? sourceActualLineAmount
+        : toMoney(sourceActualUnitPrice * selectedQty);
+      return {
+        skuId,
+        name: String(source.name || raw?.name || skuId),
+        qty: selectedQty,
+        unitPrice: sourceActualUnitPrice,
+        lineAmount: selectedLineAmount,
+        actualUnitPaidAmount: sourceActualUnitPrice,
+        actualLinePaidAmount: selectedLineAmount,
+        originalUnitPrice: toMoney(source.unitPrice || (orderQty > 0 ? sourceLineAmount / orderQty : 0)),
+        originalLineAmount: toMoney(
+          selectedQty >= orderQty
+            ? sourceLineAmount
+            : (orderQty > 0 ? sourceLineAmount / orderQty : 0) * selectedQty
+        )
+      };
+    })
+    .filter(Boolean);
+  const requestedAmount = items.reduce((sum, item) => sum + Number(item.lineAmount || 0), 0);
+  return { items, requestedAmount: toMoney(requestedAmount), overLimitItems };
+}
+
+function getCompletedAfterSaleQtyBySku(orderId = "") {
+  const qtyMap = new Map();
+  for (const ticket of listAfterSaleTickets({ orderId, status: "COMPLETED", limit: 200 })) {
+    for (const item of Array.isArray(ticket.items) ? ticket.items : []) {
+      const skuId = String(item?.skuId || "").trim();
+      const qty = Number(item?.qty || 0);
+      if (!skuId || qty <= 0) continue;
+      qtyMap.set(skuId, Number(qtyMap.get(skuId) || 0) + qty);
+    }
+  }
+  return qtyMap;
+}
+
+async function submitRefundForTicket({ ticket, actor, reason = "AFTERSALE_REVIEW_APPROVED" }) {
+  const order = getOrder(ticket.orderId);
+  const amount = Number(ticket.approvedAmount || ticket.requestedAmount || 0);
+  const totalAmount = Number(order?.summary?.totalAmount || amount);
+  const wechatReq = requestWechatRefund({
+    afterSaleId: ticket.afterSaleId,
+    orderId: ticket.orderId,
+    amount,
+    totalAmount,
+    reason,
+    operator: actor.operator
+  });
+  if (!wechatReq.ok) {
+    return { ok: false, statusCode: 400, code: wechatReq.code, message: wechatReq.message };
+  }
+  const submitted = await submitWechatRefund(wechatReq.request);
+  if (!submitted.ok) {
+    return {
+      ok: false,
+      statusCode: 502,
+      code: submitted.code,
+      message: submitted.message,
+      providerStatus: submitted.providerStatus,
+      providerResponse: submitted.providerResponse
+    };
+  }
+  const result = requestAfterSaleRefund({
+    afterSaleId: ticket.afterSaleId,
+    refundId: submitted.request.refundId,
+    amount,
+    operator: actor.operator,
+    reason
+  });
+  if (!result.ok) {
+    return { ok: false, statusCode: 400, code: result.code, message: result.message };
+  }
+  return { ok: true, refund: submitted.request, ticket: result.ticket };
+}
+
 router.get("/api/aftersale/list", (req, res) => {
+  const actor = resolveActor(req);
+  req.actor = actor;
   const orderId = String(req.query.orderId || "");
   const status = String(req.query.status || "");
   const type = String(req.query.type || "");
+  const applicant = actor.role === "customer" ? actor.operator : String(req.query.applicant || "");
   const limit = Number(req.query.limit || 50);
-  const tickets = listAfterSaleTickets({ orderId, status, type, limit }).map(toAfterSaleResponse);
+  const tickets = filterTicketsByActor(
+    req,
+    listAfterSaleTickets({ orderId, status, type, applicant, limit })
+  ).map(toAfterSaleResponse);
   return res.json({
     ok: true,
     tickets,
@@ -68,7 +226,47 @@ router.get("/api/aftersale/:afterSaleId", (req, res) => {
   if (!ticket) {
     return res.status(404).json({ code: "AFTERSALE_NOT_FOUND", message: "售后单不存在" });
   }
+  if (!canAccessAfterSaleTicket(req, ticket)) {
+    return res.status(403).json({ code: "AFTERSALE_FORBIDDEN", message: "无权查看该售后申请" });
+  }
   return res.json({ ok: true, ticket: toAfterSaleResponse(ticket) });
+});
+
+router.post("/api/aftersale/remind", (req, res) => {
+  const afterSaleId = String(req.body?.afterSaleId || "");
+  const remark = String(req.body?.remark || "用户催促售后处理");
+  if (!afterSaleId) {
+    return res.status(400).json({ code: "MISSING_AFTERSALE_ID", message: "缺少 afterSaleId" });
+  }
+  const ticket = getAfterSaleTicket(afterSaleId);
+  if (!ticket) {
+    return res.status(404).json({ code: "AFTERSALE_NOT_FOUND", message: "售后单不存在" });
+  }
+  if (!canAccessAfterSaleTicket(req, ticket)) {
+    return res.status(403).json({ code: "AFTERSALE_FORBIDDEN", message: "无权催促该售后单" });
+  }
+  const actor = resolveActor(req);
+  const result = remindAfterSaleTicket({
+    afterSaleId,
+    operator: actor.operator,
+    remark
+  });
+  if (!result.ok) {
+    return res.status(result.code === "AFTERSALE_NOT_FOUND" ? 404 : 400).json({
+      code: result.code,
+      message: result.message
+    });
+  }
+  appendAuditLog({
+    operator: actor.operator,
+    role: actor.role,
+    action: "AFTERSALE_CUSTOMER_REMIND",
+    targetType: "afterSale",
+    targetId: afterSaleId,
+    result: "SUCCESS",
+    message: remark
+  });
+  return res.json({ ok: true, ticket: toAfterSaleResponse(result.ticket) });
 });
 
 router.post("/api/aftersale/apply", (req, res) =>
@@ -80,7 +278,9 @@ router.post("/api/aftersale/apply", (req, res) =>
       const reason = String(req.body?.reason || "");
       const description = String(req.body?.description || "");
       const requestedAmount = Number(req.body?.requestedAmount || 0);
-      const applicant = String(req.body?.applicant || "customer");
+      const items = Array.isArray(req.body?.items) ? req.body.items : [];
+      const actor = resolveActor(req);
+      const applicant = String(actor.operator || req.body?.applicant || "customer");
       if (!orderId || !type || !reason) {
         return {
           statusCode: 400,
@@ -90,13 +290,47 @@ router.post("/api/aftersale/apply", (req, res) =>
           }
         };
       }
+      const order = getOrder(orderId);
+      if (!order) {
+        return {
+          statusCode: 404,
+          body: { code: "ORDER_NOT_FOUND", message: "订单不存在" }
+        };
+      }
+      if (actor.role === "customer" && String(order.customerId || "") !== applicant) {
+        return {
+          statusCode: 403,
+          body: { code: "ORDER_FORBIDDEN", message: "无权为该订单申请售后" }
+        };
+      }
+      const requestedSelection = buildRequestedAfterSaleItems(order, items, requestedAmount);
+      if (requestedSelection.overLimitItems?.length > 0) {
+        const first = requestedSelection.overLimitItems[0];
+        return {
+          statusCode: 400,
+          body: {
+            code: "AFTERSALE_QTY_EXCEEDED",
+            message: `${first.name} 可申请售后数量仅剩 ${first.availableQty}`
+          }
+        };
+      }
+      if (Array.isArray(items) && items.length > 0 && requestedSelection.items.length === 0) {
+        return {
+          statusCode: 400,
+          body: {
+            code: "AFTERSALE_NO_AVAILABLE_QTY",
+            message: "所选商品已完成售后，不能重复申请"
+          }
+        };
+      }
 
       const result = createAfterSaleTicket({
         orderId,
         type,
         reason,
         description,
-        requestedAmount,
+        requestedAmount: String(type || "").toUpperCase() === "RESEND" ? 0 : requestedSelection.requestedAmount,
+        items: requestedSelection.items,
         applicant
       });
       if (!result.ok) {
@@ -116,7 +350,7 @@ router.post("/api/aftersale/apply", (req, res) =>
   })
 );
 
-router.post("/api/aftersale/review", requireRoles(["ops", "admin"]), (req, res) => {
+router.post("/api/aftersale/review", requireRoles(["ops", "admin", "merchant"]), (req, res) => {
   const afterSaleId = String(req.body?.afterSaleId || "");
   const decision = String(req.body?.decision || "").toUpperCase();
   const reviewer = String(req.body?.reviewer || "ops");
@@ -126,6 +360,13 @@ router.post("/api/aftersale/review", requireRoles(["ops", "admin"]), (req, res) 
     return res.status(400).json({
       code: "INVALID_AFTERSALE_REVIEW",
       message: "缺少 afterSaleId / decision"
+    });
+  }
+  const existingTicket = getAfterSaleTicket(afterSaleId);
+  if (existingTicket && !canAccessAfterSaleTicket(req, existingTicket)) {
+    return res.status(403).json({
+      code: "FORBIDDEN",
+      message: "当前账号无权处理该售后单"
     });
   }
 
@@ -166,7 +407,7 @@ router.post("/api/aftersale/review", requireRoles(["ops", "admin"]), (req, res) 
   return res.json({ ok: true, ticket: toAfterSaleResponse(result.ticket) });
 });
 
-router.post("/api/aftersale/progress", requireRoles(["ops", "warehouse", "finance", "admin"]), (req, res) => {
+router.post("/api/aftersale/progress", requireRoles(["ops", "warehouse", "finance", "admin", "merchant"]), (req, res) => {
   const afterSaleId = String(req.body?.afterSaleId || "");
   const action = String(req.body?.action || "");
   const operator = String(req.body?.operator || "ops");
@@ -180,6 +421,13 @@ router.post("/api/aftersale/progress", requireRoles(["ops", "warehouse", "financ
     });
   }
   const actor = req.actor || resolveActor(req);
+  const existingTicket = getAfterSaleTicket(afterSaleId);
+  if (existingTicket && !canAccessAfterSaleTicket(req, existingTicket)) {
+    return res.status(403).json({
+      code: "FORBIDDEN",
+      message: "当前账号无权处理该售后单"
+    });
+  }
   const normalizedAction = action.trim().toUpperCase();
   if (normalizedAction === "REFUND_DONE" && !["finance", "admin"].includes(actor.role)) {
     appendAuditLog({
@@ -297,6 +545,21 @@ router.post("/api/aftersale/refund/request", requireRoles(["finance", "admin"]),
           return {
             statusCode: 404,
             body: { code: "AFTERSALE_NOT_FOUND", message: "售后单不存在" }
+          };
+        }
+        if (!canAccessAfterSaleTicket(req, ticket)) {
+          appendAuditLog({
+            operator: actor.operator,
+            role: actor.role,
+            action: "AFTERSALE_REFUND_REQUEST",
+            targetType: "afterSale",
+            targetId: afterSaleId,
+            result: "DENIED",
+            message: "warehouse access denied"
+          });
+          return {
+            statusCode: 403,
+            body: { code: "FORBIDDEN", message: "当前账号无权处理该售后单" }
           };
         }
 

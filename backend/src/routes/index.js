@@ -3,13 +3,12 @@
 // 路由前缀策略：保留绝对路径（router.get("/api/xxx/...")），便于 grep 比对
 
 import healthRouter from "./health.routes.js";
+import authRouter from "./auth.routes.js";
 import metaRouter from "./meta.routes.js";
-import shopRouter from "./shop.routes.js";
+import customerV2Router from "./customer-v2.routes.js";
 import catalogRouter from "./catalog.routes.js";
 import addressRouter from "./address.routes.js";
 import cartRouter from "./cart.routes.js";
-import tradeRouter from "./trade.routes.js";
-import orderRouter from "./order.routes.js";
 import aftersaleRouter from "./aftersale.routes.js";
 import paymentRouter from "./payment.routes.js";
 import memberRouter from "./member.routes.js";
@@ -20,16 +19,17 @@ import dispatchRouter from "./dispatch.routes.js";
 import financeRouter from "./finance.routes.js";
 import auditRouter from "./audit.routes.js";
 import opsRouter from "./ops.routes.js";
+import adminRouter from "./admin.routes.js";
+import uploadRouter from "./upload.routes.js";
 
 export function registerRoutes(app) {
   app.use(healthRouter);
+  app.use(authRouter);
   app.use(metaRouter);
-  app.use(shopRouter);
+  app.use(customerV2Router);
   app.use(catalogRouter);
   app.use(addressRouter);
   app.use(cartRouter);
-  app.use(tradeRouter);
-  app.use(orderRouter);
   app.use(aftersaleRouter);
   app.use(paymentRouter);
   app.use(memberRouter);
@@ -40,4 +40,6 @@ export function registerRoutes(app) {
   app.use(financeRouter);
   app.use(auditRouter);
   app.use(opsRouter);
+  app.use(adminRouter);
+  app.use(uploadRouter);
 }

@@ -1,138 +1,180 @@
-<view class="page">
-  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
-  <view wx:if="{{switchTip}}" class="jjjs-notice jjjs-notice--info top-notice">{{switchTip}}</view>
+<view class="page home-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
 
-  <view class="hero-card">
-    <view class="hero-eyebrow">JIU JU JI SONG</view>
-    <view class="hero-title">三十分钟，把酒局送到家</view>
-    <view class="hero-sub">LBS 智能履约 · 就近前置仓配送</view>
-    <image class="hero-rabbit" src="/assets/rabbit-mascot.png" mode="aspectFit" />
-  </view>
+  <block wx:if="{{!userSession || !userSession.authorized}}">
+    <jj-card custom-class="auth-card">
+      <image class="auth-logo" src="/assets/rabbit-mascot.png" mode="aspectFill" />
+      <view class="auth-title">欢迎来到酒局急送</view>
+      <view class="auth-sub">授权后可保存收货地址、订单和售后记录</view>
+      <button class="primary-btn" loading="{{authLoading}}" bindtap="onTapAuthorizeUser">微信登录并开始选酒</button>
+    </jj-card>
 
-  <view class="card address-card">
-    <view class="title">配送地址</view>
-    <view class="desc">定位坐标：{{locationText}}</view>
-    <view class="desc ellipsis-2">收货地址：{{selectedAddressText}}</view>
-    <view class="hint">履约规则：仅推荐下单地址 10km 内可履约门店</view>
-    <view class="action-row">
-      <button loading="{{loading}}" bindtap="onTapChooseAddress">地图选址并校验</button>
-      <button type="primary" loading="{{loading}}" bindtap="onTapLocateAndMatch">定位匹配仓</button>
-    </view>
-    <view class="quick-nav">
-      <button bindtap="onTapOpenOrderList">我的订单</button>
-      <button bindtap="onTapOpenMemberCenter">会员中心</button>
-    </view>
-  </view>
-
-  <view wx:if="{{warehouse}}" class="card">
-    <view class="title">{{warehouse.name}}</view>
-    <view class="warehouse-stats">
-      <view class="stat-box">
-        <view class="stat-label">配送距离</view>
-        <view class="stat-value num">{{warehouse.distanceKm}} km</view>
-      </view>
-      <view class="stat-box">
-        <view class="stat-label">预计送达</view>
-        <view class="stat-value num">{{warehouse.etaMinutes}} 分钟</view>
-      </view>
-      <view class="stat-box">
-        <view class="stat-label">配送费</view>
-        <view class="stat-value num">¥{{warehouse.deliveryFee}}</view>
+    <view wx:if="{{profileAuthVisible}}" class="profile-mask" catchtap="onTapCloseProfileAuth">
+      <view class="profile-modal" catchtap="noop">
+        <view class="profile-close" catchtap="onTapCloseProfileAuth">×</view>
+        <view class="profile-kicker">酒局急送登录</view>
+        <view class="profile-title">微信授权登录</view>
+        <view class="profile-sub">使用微信头像和昵称</view>
+        <view class="profile-avatar-ring">
+          <button class="profile-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseProfileAvatar">
+            <image class="profile-avatar" src="{{pendingAvatarUrl || '/assets/rabbit-mascot.png'}}" mode="aspectFill" />
+          </button>
+        </view>
+        <view class="profile-avatar-tip">选择微信头像</view>
+        <view class="profile-nickname-wrap">
+          <text class="profile-nickname-label">昵称</text>
+          <input
+            class="profile-nickname-input"
+            type="nickname"
+            placeholder="点击选择微信昵称"
+            placeholder-class="profile-placeholder"
+            value="{{pendingNickName}}"
+            bindinput="onInputProfileNickName"
+          />
+        </view>
+        <button class="profile-confirm-btn" loading="{{authLoading}}" bindtap="onTapConfirmProfileAuth">授权登录</button>
+        <button class="profile-cancel-btn" bindtap="onTapCloseProfileAuth">稍后再说</button>
       </view>
     </view>
-    <view class="desc">营业时间：{{warehouse.businessHours}}</view>
-    <view wx:if="{{warehouse.capacity}}" class="desc">
-      运力状态：{{warehouse.capacity.status}}（在途 {{warehouse.capacity.activeOrderCount}} 单）
-    </view>
-    <view wx:if="{{warehouse.capacity}}" class="desc">{{warehouse.capacity.tip}}</view>
-    <view class="desc">路径：{{warehouse.routeProvider}} · 校验：{{warehouse.serviceCheck}}</view>
-  </view>
+  </block>
 
-  <view wx:if="{{products.length > 0}}" class="card">
-    <view class="title">本仓可售商品</view>
-    <block wx:for="{{products}}" wx:key="skuId">
-      <view class="product">
-        <view class="product-main ellipsis-2">
-          <view class="product-name">{{item.name}}</view>
-          <view class="product-meta num">¥{{item.price}} · 可用库存 {{item.availableStock}} · 酒精度 {{item.abv}}</view>
-          <view class="tag-row">
-            <view wx:if="{{item.availableStock === 0}}" class="jjjs-tag jjjs-tag--error">已售罄</view>
-            <view wx:elif="{{item.availableStock <= 3}}" class="jjjs-tag jjjs-tag--warning">库存紧张</view>
-            <view wx:else class="jjjs-tag jjjs-tag--brand">本仓有货</view>
+  <block wx:else>
+    <view class="ice-hero">
+      <view class="hero-top">
+        <view class="hero-copy">
+          <view class="brand-name">
+            <text class="brand-core">酒局急送</text>
+            <!-- <text wx:if="{{locationTitle}}" class="brand-location ellipsis"> | {{locationTitle}}</text> -->
           </view>
+          <view class="hours">营业时间：{{businessHours}}</view>
         </view>
-        <view class="qty-bar">
-          <button
-            class="qty-btn"
-            size="mini"
-            data-sku-id="{{item.skuId}}"
-            bindtap="onTapMinusQty"
-          >
-            -
-          </button>
-          <view class="qty-num">{{cartQtyBySku[item.skuId] || 0}}</view>
-          <button
-            class="qty-btn"
-            size="mini"
-            data-sku-id="{{item.skuId}}"
-            data-stock="{{item.availableStock}}"
-            bindtap="onTapPlusQty"
-          >
-            +
-          </button>
+        <view class="hero-location">
+          <view class="hero-address ellipsis" bindtap="onTapChooseAddress">{{selectedAddressText}}</view>
+          <button class="hero-switch-btn" loading="{{loading}}" bindtap="onTapChooseAddress">⇄</button>
         </view>
       </view>
-    </block>
-  </view>
 
-  <view wx:if="{{products.length > 0}}" class="card">
-    <view class="title">下单预检</view>
-    <view class="desc">已选件数：{{cartSummary.selectedCount}}</view>
-    <view class="desc num">商品小计：¥{{cartSummary.goodsAmount}}</view>
-    <input
-      class="input"
-      placeholder="输入优惠券码（可选）"
-      value="{{couponCode}}"
-      bindinput="onInputCouponCode"
-    />
-    <view class="action-row">
-      <button bindtap="onTapPreviewOrder" loading="{{loading}}">预检订单</button>
-      <button type="primary" bindtap="onTapReserveOrder" loading="{{loading}}">预占库存（5分钟）</button>
+      <view class="search-bar">
+        <text class="search-icon">⌕</text>
+        <input
+          class="search-input"
+          placeholder="邀请有奖"
+          value="{{searchKeyword}}"
+          confirm-type="search"
+          bindinput="onInputSearch"
+          bindconfirm="onTapSearch"
+        />
+        <button class="search-btn" bindtap="onTapSearch">搜索</button>
+      </view>
+
     </view>
-    <button bindtap="onTapCreateOrder" loading="{{loading}}" disabled="{{!reservation}}">创建订单</button>
-  </view>
 
-  <view wx:if="{{preview}}" class="card">
-    <view class="title">预检结果</view>
-    <view class="desc num">商品金额：¥{{preview.goodsAmount}}</view>
-    <view class="desc num">配送费：¥{{preview.deliveryFee}}</view>
-    <view wx:if="{{preview.originalTotalAmount}}" class="desc num">原始总额：¥{{preview.originalTotalAmount}}</view>
-    <view wx:if="{{preview.discountAmount > 0}}" class="desc num">优惠减免：-¥{{preview.discountAmount}}</view>
-    <view wx:if="{{preview.coupon}}" class="desc">优惠券：{{preview.coupon.couponCode}}</view>
-    <view class="desc num total-price">应付总额：¥{{preview.totalAmount}}</view>
-    <view class="desc num">预计送达：{{preview.etaMinutes}} 分钟</view>
-    <view wx:if="{{preview.baseEtaMinutes && preview.baseEtaMinutes !== preview.etaMinutes}}" class="desc">
-      基础 ETA：{{preview.baseEtaMinutes}} 分钟（拥堵已动态调整）
+    <view class="home-body">
+      <view class="home-carousel-card">
+        <swiper wx:if="{{banners.length > 0}}" class="home-swiper" indicator-dots="{{true}}" autoplay="{{true}}" circular="{{true}}" interval="4200">
+          <swiper-item wx:for="{{banners}}" wx:key="id">
+            <view class="home-banner" data-id="{{item.id}}" bindtap="onTapBanner">
+              <image wx:if="{{item.imageUrl}}" class="home-banner-img" src="{{item.imageUrl}}" mode="aspectFill" />
+              <view wx:else class="home-banner-fallback">
+                <view class="home-banner-title">{{item.title}}</view>
+                <view class="home-banner-sub">{{item.subtitle}}</view>
+              </view>
+            </view>
+          </swiper-item>
+        </swiper>
+        <view wx:else class="home-banner-fallback home-swiper" bindtap="onTapGoMenu">
+          <view class="home-banner-title">酒局急送</view>
+          <view class="home-banner-sub">好酒速达，正品保真</view>
+        </view>
+      </view>
+
+      <view class="promise-strip">
+        <text class="promise-main">酒局急送 好酒速达</text>
+        <text class="promise-sub">正品保真 · 假一赔十</text>
+      </view>
+
+      <view class="activity-panel">
+        <block wx:for="{{activityZones}}" wx:key="id">
+          <view class="activity-card" data-type="{{item.type}}" bindtap="onTapActivityZone">
+            <view class="activity-title">{{item.title}}</view>
+            <view class="activity-sub">{{item.subtitle}}</view>
+            <view class="activity-tag">{{item.tag}}</view>
+          </view>
+        </block>
+      </view>
+
+      <view class="secondary-category-panel">
+        <block wx:for="{{secondaryCategories}}" wx:key="id">
+          <view
+            class="secondary-category-item"
+            data-primary-id="{{item.primaryCategoryId || item.categoryId}}"
+            data-secondary-id="{{item.subCategoryId || item.id}}"
+            data-keyword="{{item.name}}"
+            bindtap="onTapSecondaryCategory"
+          >
+            <view class="secondary-category-orb">
+              <image wx:if="{{item.iconUrl}}" class="secondary-category-image" src="{{item.iconUrl}}" mode="aspectFit" />
+              <text wx:else class="secondary-category-letter">{{item.coverText || '酒'}}</text>
+            </view>
+            <view class="secondary-category-name ellipsis">{{item.name}}</view>
+          </view>
+        </block>
+        <view wx:if="{{secondaryCategories.length === 0}}" class="secondary-category-item" bindtap="onTapGoMenu">
+          <view class="secondary-category-orb"><text class="secondary-category-letter">酒</text></view>
+          <view class="secondary-category-name">全部商品</view>
+        </view>
+      </view>
+
+      <block wx:for="{{productZones}}" wx:key="id">
+      <view class="product-zone">
+        <view class="product-zone-head">
+          <view>
+            <view class="product-zone-kicker">酒局急送</view>
+            <view class="product-zone-title">{{item.title}}</view>
+          </view>
+          <view class="product-zone-more" data-zone-id="{{item.id}}" data-title="{{item.title}}" bindtap="onTapProductZone">全部 ></view>
+        </view>
+        <view class="home-goods-grid">
+          <block wx:for="{{item.goods}}" wx:for-item="goods" wx:for-index="goodsIndex" wx:key="skuId">
+            <view class="home-goods-card" data-sku-id="{{goods.skuId}}" bindtap="onTapProduct">
+              <view class="home-goods-image-wrap">
+                <view wx:if="{{goods.isFlashSale}}" class="home-flash-tag">秒</view>
+                <button class="home-add-btn" catchtap="onTapAddCart" data-sku-id="{{goods.skuId}}" data-stock="{{goods.availableStock}}">+</button>
+                <image
+                  wx:if="{{goods.displayImage || goods.homeImage || goods.homeDisplayImage || goods.image || goods.coverImage || goods.mainImage}}"
+                  class="home-goods-image"
+                  src="{{goods.displayImage || goods.homeImage || goods.homeDisplayImage || goods.image || goods.coverImage || goods.mainImage}}"
+                  mode="aspectFit"
+                />
+                <view wx:else class="home-goods-cover">{{goods.coverText}}</view>
+              </view>
+              <view class="home-goods-name ellipsis-2">{{goods.name}}</view>
+              <view class="home-goods-price">
+                <text>¥</text>{{goods.priceText}}
+              </view>
+              <view wx:if="{{goods.originalPriceText}}" class="home-goods-origin">¥{{goods.originalPriceText}}</view>
+            </view>
+          </block>
+        </view>
+      </view>
+      </block>
     </view>
-    <view wx:if="{{preview.capacityStatus}}" class="desc">运力状态：{{preview.capacityStatus}}（在途单 {{preview.activeOrderCount}}）</view>
-    <view wx:if="{{preview.capacityTip}}" class="desc">拥堵提示：{{preview.capacityTip}}</view>
-    <view class="desc">路线距离：{{preview.routeDistanceKm}} km</view>
-    <view class="desc">直线距离：{{preview.linearDistanceKm}} km</view>
-    <view class="desc">路径来源：{{preview.routeProvider}}</view>
-  </view>
-
-  <view wx:if="{{reservation}}" class="card">
-    <view class="title">库存预占</view>
-    <view class="desc num">预占单号：{{reservation.token}}</view>
-    <view class="desc num">剩余秒数：{{reservation.ttlSeconds}}</view>
-  </view>
-
-  <view wx:if="{{createdOrder}}" class="card">
-    <view class="title">订单创建成功</view>
-    <view class="desc num">订单号：{{createdOrder.orderId}}</view>
-    <view class="desc">状态：{{createdOrder.status}}</view>
-    <view class="desc num">支付截止时间戳：{{createdOrder.payExpireAt}}</view>
-    <view class="desc num">应付总额：¥{{createdOrder.summary.totalAmount}}</view>
-    <button type="primary" bindtap="onTapOpenOrderDetail">查看订单详情</button>
-  </view>
+    <view class="home-cart-bar {{cartSummary.selectedCount > 0 ? 'active' : ''}}">
+      <view class="home-service-cell" bindtap="onTapCartCustomerService">客服</view>
+      <view class="home-cart-summary" bindtap="onTapGoMenu">
+        <view class="home-cart-count">{{cartSummary.selectedCount || 0}}</view>
+        <view class="home-cart-copy">
+          <view class="home-cart-title">
+            <block wx:if="{{cartSummary.selectedCount > 0}}">已选 {{cartSummary.selectedCount}} 件</block>
+            <block wx:else>未选购商品</block>
+          </view>
+          <view class="home-cart-sub">下单后在支付页选择收货地址</view>
+        </view>
+      </view>
+      <button class="home-checkout-btn" disabled="{{cartSummary.selectedCount === 0}}" bindtap="onTapGoMenu">
+        <block wx:if="{{cartSummary.selectedCount > 0}}">¥{{cartSummary.goodsAmount}} 去结算</block>
+        <block wx:else>请选择商品</block>
+      </button>
+    </view>
+  </block>
 </view>

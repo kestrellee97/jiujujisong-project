@@ -1,3 +1,10 @@
 {
-  "navigationBarTitleText": "订单详情"
+  "navigationBarTitleText": "订单详情",
+  "usingComponents": {
+    "jj-card": "/components/jj-card/index",
+    "jj-tag": "/components/jj-tag/index",
+    "jj-notice": "/components/jj-notice/index",
+    "jj-timeline": "/components/jj-timeline/index",
+    "jj-bottle": "/components/jj-bottle/index"
+  }
 }

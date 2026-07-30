@@ -1,0 +1,64 @@
+<view class="page review-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <view wx:if="{{order}}" class="review-card">
+    <view class="card-title">{{labels.title}}</view>
+    <view class="card-sub">{{labels.subTitle}}</view>
+
+    <view class="order-meta">
+      <view class="order-id num">#{{order.orderId}}</view>
+      <view class="order-amount num">¥{{order.totalAmountText}}</view>
+    </view>
+
+    <view class="items-list">
+      <block wx:for="{{order.items}}" wx:key="skuId">
+        <view class="item-row">
+          <image wx:if="{{item.image}}" class="item-image" src="{{item.image}}" mode="aspectFill" />
+          <jj-bottle wx:else category="{{labels.bottle}}" tone="brand" size="{{72}}" />
+          <view class="item-main">
+            <view class="item-name ellipsis">{{item.name}}</view>
+            <view class="item-meta num">x{{item.qty}}</view>
+          </view>
+          <view class="item-price num">¥{{item.lineAmountText}}</view>
+        </view>
+      </block>
+    </view>
+  </view>
+
+  <view wx:if="{{order}}" class="review-card">
+    <view class="card-title">{{labels.scoreTitle}}</view>
+    <view class="rating-row">
+      <block wx:for="{{ratingItems}}" wx:key="*this">
+        <view class="rating-star {{rating >= item ? 'active' : ''}}" data-rating="{{item}}" bindtap="onTapRating">{{labels.star}}</view>
+      </block>
+    </view>
+
+    <view class="content-box">
+      <textarea
+        class="review-textarea"
+        maxlength="1000"
+        value="{{content}}"
+        placeholder="{{labels.placeholder}}"
+        bindinput="onInputContent"
+      />
+      <view class="content-count">{{content.length}}/1000</view>
+    </view>
+
+    <view class="image-uploader">
+      <block wx:for="{{images}}" wx:key="*this">
+        <view class="review-upload-image-wrap">
+          <image class="review-upload-image" src="{{item}}" mode="aspectFill" />
+          <view class="review-upload-remove" data-index="{{index}}" bindtap="onRemoveImage">×</view>
+        </view>
+      </block>
+      <view wx:if="{{images.length < 9}}" class="review-upload-add" bindtap="onChooseImages">
+        <view class="upload-plus">+</view>
+        <view>上传图片</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="bottom-safe">
+    <button wx:if="{{order}}" class="submit-btn" loading="{{submitting}}" bindtap="onSubmitReview">{{labels.submit}}</button>
+  </view>
+</view>

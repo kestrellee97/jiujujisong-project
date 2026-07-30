@@ -1,0 +1,80 @@
+<view class="page">
+  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
+
+  <view class="hero-card">
+    <view>
+      <view class="hero-eyebrow">ORDER DETAIL</view>
+      <view class="hero-title">{{statusText}}</view>
+      <view class="hero-sub">{{orderId}}</view>
+    </view>
+    <button loading="{{loading}}" bindtap="onTapRefresh">刷新</button>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">订单状态</view>
+      <view class="tag">{{statusText}}</view>
+    </view>
+    <view class="info-grid">
+      <view class="info-cell">
+        <view class="label">履约阶段</view>
+        <view class="value">{{stageText}}</view>
+      </view>
+      <view class="info-cell">
+        <view class="label">骑手</view>
+        <view class="value">{{order.riderName || '未分配'}}</view>
+      </view>
+      <view class="info-cell">
+        <view class="label">实付</view>
+        <view class="value num">¥{{amountText}}</view>
+      </view>
+      <view class="info-cell">
+        <view class="label">店铺</view>
+        <view class="value">{{order.warehouseId || '-'}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">收货地址</view>
+    </view>
+    <view class="address">{{addressText}}</view>
+    <view wx:if="{{order.position}}" class="coord num">{{order.position.lat}}, {{order.position.lng}}</view>
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">路线</view>
+      <view class="sub-text">{{routeTip}}</view>
+    </view>
+    <map
+      class="route-map"
+      latitude="{{mapLatitude}}"
+      longitude="{{mapLongitude}}"
+      markers="{{mapMarkers}}"
+      polyline="{{mapPolyline}}"
+      show-location="true"
+      scale="15"
+    />
+  </view>
+
+  <view class="card">
+    <view class="section-head">
+      <view class="title">商品明细</view>
+      <view class="sub-text">共 {{items.length}} 件商品</view>
+    </view>
+    <block wx:for="{{items}}" wx:key="skuId">
+      <view class="goods-row">
+        <view class="goods-badge">酒</view>
+        <view class="goods-main">
+          <view class="goods-title">{{item.name}}</view>
+          <view class="goods-sub">{{item.skuId}}</view>
+          <view class="goods-sub">x{{item.qty}} · 单价 ¥{{item.unitPriceText}}</view>
+        </view>
+        <view class="goods-amount num">¥{{item.amountText}}</view>
+      </view>
+    </block>
+    <view wx:if="{{items.length === 0}}" class="empty">暂无商品明细</view>
+  </view>
+</view>

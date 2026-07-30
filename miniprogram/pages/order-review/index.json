@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "订单评价",
+  "usingComponents": {
+    "jj-notice": "/components/jj-notice/index",
+    "jj-bottle": "/components/jj-bottle/index"
+  }
+}

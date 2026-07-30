@@ -1,21 +1,56 @@
 {
   "pages": [
     "pages/index/index",
+    "pages/activity-zone/index",
+    "pages/product-zone/index",
+    "pages/menu/index",
+    "pages/cart/index",
     "pages/member-center/index",
     "pages/order-list/index",
     "pages/order-detail/index",
+    "pages/order-review/index",
+    "pages/product-detail/index",
+    "pages/customer-service/index",
+    "pages/payment/index",
+    "pages/address-manager/index",
     "pages/aftersale/index",
-    "pages/aftersale-list/index"
+    "pages/aftersale-create/index",
+    "pages/aftersale-success/index"
   ],
+  "lazyCodeLoading": "requiredComponents",
   "window": {
     "navigationBarTitleText": "酒局急送",
     "navigationBarBackgroundColor": "#FFF2E4",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#F8FAFC"
   },
+  "tabBar": {
+    "color": "#6B5C5D",
+    "selectedColor": "#E71619",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/menu/index",
+        "text": "点单"
+      },
+      {
+        "pagePath": "pages/order-list/index",
+        "text": "订单"
+      },
+      {
+        "pagePath": "pages/member-center/index",
+        "text": "我的"
+      }
+    ]
+  },
   "permission": {
     "scope.userLocation": {
-      "desc": "用于定位附近前置仓并估算配送时效"
+      "desc": "用于定位附近店铺并估算配送时效"
     }
   },
   "requiredPrivateInfos": [

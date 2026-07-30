@@ -1,0 +1,409 @@
+<view class="page">
+  <view wx:if="{{error}}" class="notice error">{{error}}</view>
+
+  <view class="head-card">
+    <view>
+      <view class="title">{{title}}</view>
+      <view class="sub">当前表：{{tableName}}</view>
+    </view>
+    <button wx:if="{{canAdd}}" type="primary" size="mini" bindtap="onTapAdd">新增</button>
+  </view>
+
+  <view wx:if="{{scoped && warehouses.length > 0}}" class="warehouse-filter">
+    <view class="filter-head">
+      <view>店铺筛选：已选 {{selectedWarehouseIds.length}} / {{warehouses.length}}</view>
+      <view class="filter-actions">
+        <button size="mini" bindtap="onTapSelectAllWarehouses">全部</button>
+        <button size="mini" bindtap="onTapClearWarehouses">清空</button>
+      </view>
+    </view>
+    <checkbox-group bindchange="onChangeWarehouse">
+      <view class="warehouse-checks">
+        <label wx:for="{{warehouses}}" wx:key="id" wx:for-item="warehouse" class="warehouse-chip">
+          <checkbox value="{{warehouse.id}}" checked="{{warehouse.checked}}" color="#D80D18" />
+          <text>{{warehouse.name}}</text>
+        </label>
+      </view>
+    </checkbox-group>
+  </view>
+
+  <view wx:if="{{tableKey === 'productDetails'}}" class="tab-card">
+    <block wx:for="{{productTabs}}" wx:key="key">
+      <button
+        class="status-tab {{productFilter === item.key ? 'active' : ''}}"
+        data-type="product"
+        data-key="{{item.key}}"
+        bindtap="onTapFilter"
+      >
+        {{item.label}} <text>{{item.count}}</text>
+      </button>
+    </block>
+  </view>
+
+  <view wx:if="{{tableKey === 'catalog'}}" class="tab-card">
+    <block wx:for="{{catalogTabs}}" wx:key="key">
+      <button
+        class="status-tab {{catalogFilter === item.key ? 'active' : ''}}"
+        data-type="catalog"
+        data-key="{{item.key}}"
+        bindtap="onTapFilter"
+      >
+        {{item.label}} <text>{{item.count}}</text>
+      </button>
+    </block>
+  </view>
+
+  <view wx:if="{{tableKey === 'orders'}}" class="tab-card">
+    <block wx:for="{{orderTabs}}" wx:key="key">
+      <button
+        class="status-tab {{orderFilter === item.key ? 'active' : ''}}"
+        data-type="order"
+        data-key="{{item.key}}"
+        bindtap="onTapFilter"
+      >
+        {{item.label}} <text>{{item.count}}</text>
+      </button>
+    </block>
+  </view>
+
+  <view wx:if="{{tableKey === 'aftersales'}}" class="tab-card">
+    <block wx:for="{{aftersaleTabs}}" wx:key="key">
+      <button
+        class="status-tab {{aftersaleFilter === item.key ? 'active' : ''}}"
+        data-type="aftersale"
+        data-key="{{item.key}}"
+        bindtap="onTapFilter"
+      >
+        {{item.label}} <text>{{item.count}}</text>
+      </button>
+    </block>
+  </view>
+
+  <view wx:if="{{tableKey === 'reverseOrders'}}" class="tab-card">
+    <block wx:for="{{reverseTabs}}" wx:key="key">
+      <button
+        class="status-tab {{reverseFilter === item.key ? 'active' : ''}}"
+        data-type="reverse"
+        data-key="{{item.key}}"
+        bindtap="onTapFilter"
+      >
+        {{item.label}} <text>{{item.count}}</text>
+      </button>
+    </block>
+  </view>
+
+  <view class="toolbar-card">
+    <input class="search-input" value="{{searchKeyword}}" bindinput="onInputSearch" placeholder="搜索记录" />
+    <view class="tag">{{displayRows.length}} 条</view>
+  </view>
+
+  <view wx:if="{{tableKey === 'productDetails'}}" class="bulk-card">
+    <checkbox-group bindchange="onChangeProductSelectAll">
+      <label class="select-all">
+        <checkbox value="ALL" checked="{{allVisibleProductsChecked}}" color="#D80D18" />
+        <text>全选本页（已选 {{selectedProductCount}} 个）</text>
+      </label>
+    </checkbox-group>
+    <view class="bulk-grid">
+      <input class="bulk-input" type="digit" value="{{bulkPriceInput}}" data-field="bulkPriceInput" bindinput="onInputBulk" placeholder="新到手价" />
+      <button size="mini" disabled="{{selectedProductCount === 0}}" data-action="price" bindtap="onTapProductBulk">批量修改价格</button>
+      <input class="bulk-input" type="number" value="{{bulkStockInput}}" data-field="bulkStockInput" bindinput="onInputBulk" placeholder="新总库存" />
+      <button size="mini" disabled="{{selectedProductCount === 0}}" data-action="stock" bindtap="onTapProductBulk">批量修改库存</button>
+      <button size="mini" disabled="{{selectedProductCount === 0}}" data-action="on" bindtap="onTapProductBulk">批量上架</button>
+      <button size="mini" disabled="{{selectedProductCount === 0}}" data-action="off" bindtap="onTapProductBulk">批量下架</button>
+      <picker mode="selector" range="{{categoryOptions}}" range-key="label" value="{{bulkPrimaryIndex}}" bindchange="onChangeBulkPrimary">
+        <view class="picker-btn">{{categoryOptions[bulkPrimaryIndex].label}}</view>
+      </picker>
+      <picker mode="selector" range="{{subCategoryOptions}}" range-key="label" value="{{bulkSecondaryIndex}}" bindchange="onChangeBulkSecondary">
+        <view class="picker-btn">{{subCategoryOptions[bulkSecondaryIndex].label}}</view>
+      </picker>
+      <button size="mini" disabled="{{selectedProductCount === 0}}" data-action="category" bindtap="onTapProductBulk">改分类</button>
+    </view>
+  </view>
+
+  <view wx:if="{{tableKey === 'warehouses'}}" class="table-card">
+    <view class="table-head store-grid">
+      <view>店铺ID</view>
+      <view>店铺名称</view>
+      <view>店铺地址</view>
+      <view>是否开店</view>
+      <view>半径</view>
+      <view>操作</view>
+    </view>
+    <block wx:for="{{displayRows}}" wx:key="rowKey">
+      <view class="table-row store-grid">
+        <input class="inline-input" value="{{item.id}}" disabled />
+        <input class="inline-input" value="{{item.name}}" data-row-key="{{item.rowKey}}" data-field="name" bindinput="onInlineInput" />
+        <input class="inline-input" value="{{item.storeAddress}}" data-row-key="{{item.rowKey}}" data-field="storeAddress" bindinput="onInlineInput" />
+        <picker mode="selector" range="{{statusOptions}}" range-key="label" data-row-key="{{item.rowKey}}" data-field="status" bindchange="onInlineStatusChange">
+          <view class="inline-picker">{{item.status === 'OFF' ? '关店' : '开店'}}</view>
+        </picker>
+        <input class="inline-input" type="digit" value="{{item.serviceRadiusKm}}" data-row-key="{{item.rowKey}}" data-field="serviceRadiusKm" bindinput="onInlineInput" />
+        <view class="action-stack">
+          <button size="mini" type="primary" data-row-key="{{item.rowKey}}" bindtap="onTapStoreSave">保存</button>
+          <button size="mini" data-row-key="{{item.rowKey}}" bindtap="onTapStoreEdit">编辑</button>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <view wx:if="{{tableKey === 'catalog'}}" class="table-card">
+    <view class="table-head catalog-grid">
+      <view>商品信息</view>
+      <view>库存</view>
+      <view>价格</view>
+      <view>销量</view>
+      <view>操作</view>
+    </view>
+    <block wx:for="{{displayRows}}" wx:key="rowKey">
+      <view class="table-row catalog-grid">
+        <view class="product-info">
+          <image wx:if="{{item.cachedHomeImage}}" class="thumb" src="{{item.cachedHomeImage}}" mode="aspectFill" />
+          <view wx:else class="thumb placeholder">图</view>
+          <view class="product-meta">
+            <view class="strong">{{item.name}}</view>
+            <view class="muted">商品ID：{{item.skuId}}</view>
+            <view class="muted">商家编码：{{item.merchantCode || '未填'}}</view>
+            <view class="muted">{{item.primaryCategoryName}} / {{item.secondaryCategoryName}}</view>
+            <view class="pill">{{item.statusText}}</view>
+          </view>
+        </view>
+        <view>
+          <input class="inline-input number" type="number" value="{{item.stock}}" data-row-key="{{item.rowKey}}" data-field="stock" bindinput="onInlineInput" />
+          <view class="muted">可分配 {{item.availableHint}}</view>
+          <view class="muted">预占 {{item.reservedStock || 0}}</view>
+        </view>
+        <view>
+          <view class="strong">¥{{item.salePrice}}</view>
+          <view class="muted">原价 ¥{{item.originalPrice}}</view>
+        </view>
+        <view class="strong">{{item.salesCount || 0}}</view>
+        <view class="action-stack">
+          <button wx:if="{{item.associated}}" size="mini" type="primary" data-row-key="{{item.rowKey}}" bindtap="onTapCatalogSave">保存</button>
+          <button wx:if="{{!item.associated}}" size="mini" type="primary" data-row-key="{{item.rowKey}}" bindtap="onTapCatalogSave">去关联</button>
+          <button wx:if="{{item.associated}}" size="mini" class="danger-btn" data-row-key="{{item.rowKey}}" bindtap="onTapCatalogUnlink">取消关联</button>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <view wx:if="{{tableKey === 'productDetails'}}" class="table-card">
+    <checkbox-group bindchange="onChangeProductCheck">
+      <view class="table-head product-grid">
+        <view>选择</view>
+        <view>商品信息</view>
+        <view>分类</view>
+        <view>价格</view>
+        <view>库存</view>
+        <view>销量</view>
+        <view>操作</view>
+      </view>
+      <block wx:for="{{displayRows}}" wx:key="rowKey">
+        <view class="table-row product-grid">
+          <label>
+            <checkbox value="{{item.rowId}}" checked="{{item.selected}}" color="#D80D18" />
+          </label>
+          <view class="product-info">
+            <image wx:if="{{item.cachedHomeImage}}" class="thumb" src="{{item.cachedHomeImage}}" mode="aspectFill" />
+            <view wx:else class="thumb placeholder">图</view>
+            <view class="product-meta">
+              <view class="strong">{{item.name}}</view>
+              <view class="muted">商品ID：{{item.skuId}}</view>
+              <view class="muted">商家编码：{{item.merchantCode || '未填'}}</view>
+              <view class="pill">{{item.statusText}}</view>
+            </view>
+          </view>
+          <view class="category-stack">
+            <picker mode="selector" range="{{categoryOptions}}" range-key="label" value="{{item.primaryCategoryIndex}}" data-row-key="{{item.rowKey}}" bindchange="onInlinePrimaryCategoryChange">
+              <view class="inline-picker">{{item.primaryCategoryName || '请选择一级分类'}}</view>
+            </picker>
+            <picker mode="selector" range="{{subCategoryOptions}}" range-key="label" value="{{item.secondaryCategoryIndex}}" data-row-key="{{item.rowKey}}" bindchange="onInlineSecondaryCategoryChange">
+              <view class="inline-picker">{{item.secondaryCategoryName || '请选择二级分类'}}</view>
+            </picker>
+          </view>
+          <view>
+            <view class="money-input">
+              <text>¥</text>
+              <input class="inline-input number" type="digit" value="{{item.salePrice}}" data-row-key="{{item.rowKey}}" data-field="salePrice" bindinput="onInlineInput" />
+            </view>
+            <view class="muted">原价 ¥{{item.originalPrice}}</view>
+          </view>
+          <view>
+            <input class="inline-input number" type="number" value="{{item.totalStock}}" data-row-key="{{item.rowKey}}" data-field="totalStock" bindinput="onInlineInput" />
+            <view class="muted">已分配 {{item.allocatedStock}}</view>
+            <view class="muted">可分配 {{item.availableToAllocateStock}}</view>
+            <view class="link-row">
+              <text data-row-key="{{item.rowKey}}" data-mode="linked" bindtap="onTapProductStoreModal">已关联店铺：{{item.linkedStoreCount}}</text>
+              <text data-row-key="{{item.rowKey}}" data-mode="unlinked" bindtap="onTapProductStoreModal">未关联店铺：{{item.unlinkedStoreCount}}</text>
+            </view>
+          </view>
+          <view class="strong">{{item.salesCount || 0}}</view>
+          <view class="action-stack">
+            <button size="mini" type="primary" data-row-key="{{item.rowKey}}" bindtap="onTapProductSave">保存</button>
+            <button size="mini" data-row-key="{{item.rowKey}}" bindtap="onTapProductEdit">编辑</button>
+            <button size="mini" data-row-key="{{item.rowKey}}" bindtap="onTapProductToggle">{{item.status === 'OFF' ? '上架' : '下架'}}</button>
+            <button size="mini" class="danger-btn" data-row-key="{{item.rowKey}}" bindtap="onTapProductDelete">删除</button>
+          </view>
+        </view>
+      </block>
+    </checkbox-group>
+  </view>
+
+  <view wx:if="{{tableKey === 'orders'}}" class="table-card">
+    <view class="table-head order-grid">
+      <view>商品信息</view>
+      <view>下单数量</view>
+      <view>金额</view>
+      <view>店铺</view>
+      <view>收货信息</view>
+      <view>操作</view>
+    </view>
+    <block wx:for="{{displayRows}}" wx:key="rowKey">
+      <view class="table-row order-grid">
+        <view>
+          <view class="strong">{{item.orderId}}</view>
+          <view class="muted">下单：{{item.createdAtText}}</view>
+          <view class="muted">期望送达：{{item.expectedDeliveryText}}</view>
+          <view class="muted">{{item.itemSummary || '暂无商品'}}</view>
+        </view>
+        <view>
+          <view class="strong">{{item.quantityText}}</view>
+          <view class="muted">{{item.skuCount}} SKU</view>
+        </view>
+        <view>
+          <view class="strong">实付 ¥{{item.paidAmountText}}</view>
+          <view class="muted">预计收入 ¥{{item.estimatedIncomeText}}</view>
+        </view>
+        <view>
+          <view class="strong">{{item.storeName || '-'}}</view>
+          <view class="muted">{{item.storeId || item.warehouseId}}</view>
+        </view>
+        <view>
+          <view class="strong">{{item.address || item.selectedAddressText || '-'}}</view>
+          <view class="muted">{{item.receiverName || '-'}} {{item.receiverPhone || ''}}</view>
+        </view>
+        <button size="mini" data-id="{{item.orderId}}" data-warehouse-id="{{item.storeId}}" bindtap="onTapRow">查看/编辑</button>
+      </view>
+    </block>
+  </view>
+
+  <view wx:if="{{tableKey === 'aftersales'}}" class="table-card">
+    <view class="table-head aftersale-grid">
+      <view>售后信息</view>
+      <view>类型/状态</view>
+      <view>金额</view>
+      <view>商品</view>
+      <view>操作</view>
+    </view>
+    <block wx:for="{{displayRows}}" wx:key="rowKey">
+      <view class="table-row aftersale-grid">
+        <view>
+          <view class="strong">{{item.afterSaleId}}</view>
+          <view class="muted">订单：{{item.orderId}}</view>
+          <view class="muted">申请：{{item.createdAtText}}</view>
+        </view>
+        <view>
+          <view class="strong">{{item.typeText}}</view>
+          <view class="pill">{{item.status}}</view>
+        </view>
+        <view>
+          <view class="strong">申请 ¥{{item.requestedAmount || 0}}</view>
+          <view class="muted">通过 ¥{{item.approvedAmount || 0}}</view>
+        </view>
+        <view class="muted">{{item.itemsText || '-'}}</view>
+        <button size="mini" data-id="{{item.afterSaleId}}" bindtap="onTapRow">查看/处理</button>
+      </view>
+    </block>
+  </view>
+
+  <view wx:if="{{tableKey === 'reverseOrders'}}" class="table-card">
+    <view class="table-head reverse-grid">
+      <view>内部单</view>
+      <view>类型/状态</view>
+      <view>店铺</view>
+      <view>收货信息</view>
+      <view>商品</view>
+      <view>操作</view>
+    </view>
+    <block wx:for="{{displayRows}}" wx:key="rowKey">
+      <view class="table-row reverse-grid">
+        <view>
+          <view class="strong">{{item.reverseOrderId}}</view>
+          <view class="muted">售后：{{item.afterSaleId}}</view>
+          <view class="muted">原订单：{{item.orderId}}</view>
+        </view>
+        <view>
+          <view class="strong">{{item.typeText}}</view>
+          <view class="pill">{{item.status}}</view>
+        </view>
+        <view>{{item.storeName || item.storeId || '-'}}</view>
+        <view>
+          <view class="strong">{{item.selectedAddressText || item.address || '-'}}</view>
+          <view class="muted">{{item.receiverName || '-'}} {{item.receiverPhone || ''}}</view>
+        </view>
+        <view class="muted">{{item.itemsText || '-'}}</view>
+        <button size="mini" data-id="{{item.reverseOrderId}}" bindtap="onTapRow">查看/处理</button>
+      </view>
+    </block>
+  </view>
+
+  <view wx:if="{{!loading && displayRows.length === 0}}" class="empty">暂无数据</view>
+
+  <view wx:if="{{productStoreModal.visible}}" class="modal-mask">
+    <view class="modal-card">
+      <view class="modal-head">
+        <view>
+          <view class="modal-title">{{productStoreModal.title}}</view>
+          <view class="muted">{{productStoreModal.subtitle}}</view>
+        </view>
+        <button size="mini" bindtap="onTapCloseProductStoreModal">关闭</button>
+      </view>
+      <view class="modal-actions">
+        <button wx:if="{{productStoreModal.mode === 'linked'}}" size="mini" class="danger-btn" bindtap="onTapModalClearStock">清空所有库存</button>
+        <button wx:if="{{productStoreModal.mode === 'linked'}}" size="mini" class="danger-btn" disabled="{{productStoreModal.selectedCount === 0}}" bindtap="onTapModalBulkUnlink">批量取消关联（{{productStoreModal.selectedCount}}）</button>
+        <input wx:if="{{productStoreModal.mode === 'unlinked'}}" class="bulk-input" type="number" value="{{modalBulkStockInput}}" data-field="modalBulkStockInput" bindinput="onInputBulk" placeholder="批量库存" />
+        <button wx:if="{{productStoreModal.mode === 'unlinked'}}" size="mini" type="primary" disabled="{{productStoreModal.selectedCount === 0}}" bindtap="onTapModalBulkLink">批量关联（{{productStoreModal.selectedCount}}）</button>
+      </view>
+      <checkbox-group bindchange="onChangeModalCheck">
+        <view class="modal-table-head modal-grid">
+          <view>选择</view>
+          <view>店铺名称</view>
+          <view>店铺库存</view>
+          <view>操作</view>
+        </view>
+        <block wx:for="{{productStoreModal.rows}}" wx:key="storeId">
+          <view class="modal-row modal-grid">
+            <label><checkbox value="{{item.storeId}}" checked="{{item.selected}}" color="#D80D18" /></label>
+            <view>
+              <view class="strong">{{item.storeName}}</view>
+              <view class="muted">{{item.storeId}}</view>
+            </view>
+            <view>
+              <input class="inline-input number" type="number" value="{{item.stock}}" data-store-id="{{item.storeId}}" bindinput="onInputModalStock" />
+              <view wx:if="{{productStoreModal.mode === 'linked'}}" class="muted">预占 {{item.reservedStock || 0}} · 可售 {{item.availableStock || 0}}</view>
+            </view>
+            <view class="action-stack">
+              <button size="mini" type="primary" data-store-id="{{item.storeId}}" bindtap="onTapModalSave">保存</button>
+              <button wx:if="{{productStoreModal.mode === 'linked'}}" size="mini" class="danger-btn" data-store-id="{{item.storeId}}" bindtap="onTapModalUnlink">取消关联</button>
+              <button wx:else size="mini" data-store-id="{{item.storeId}}" bindtap="onTapModalSave">关联店铺</button>
+            </view>
+          </view>
+        </block>
+      </checkbox-group>
+      <view wx:if="{{productStoreModal.rows.length === 0}}" class="empty">暂无{{productStoreModal.title}}</view>
+    </view>
+  </view>
+
+  <view wx:if="{{tableKey !== 'warehouses' && tableKey !== 'catalog' && tableKey !== 'productDetails' && tableKey !== 'orders' && tableKey !== 'aftersales' && tableKey !== 'reverseOrders'}}" class="generic-list">
+    <block wx:for="{{displayRows}}" wx:key="rowKey">
+      <view class="row-card" data-id="{{item.rowId}}" bindtap="onTapRow">
+        <view class="row-main">
+          <view class="row-title">{{item.title}}</view>
+          <view class="row-sub">{{item.sub}}</view>
+          <view class="row-meta">{{item.meta}}</view>
+        </view>
+        <view class="row-arrow">></view>
+      </view>
+    </block>
+  </view>
+</view>

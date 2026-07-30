@@ -31,9 +31,15 @@ const URLSearchParams =
       };
 
 const ACTOR_STORAGE_KEY = "mall_actor_context_v1";
+const ADMIN_SESSION_STORAGE_KEY = "mall_admin_session_v1";
 const DEFAULT_ROLE = "ops";
 const DEFAULT_OPERATOR = "miniapp_admin_ops";
 let actorContext = null;
+let adminSession = null;
+
+function getBaseUrl() {
+  return String(BASE_URL || "").trim().replace(/\/$/, "");
+}
 
 function normalizeActor(input = {}) {
   const role = String(input.role || DEFAULT_ROLE)
@@ -66,42 +72,109 @@ export function setActorContext(nextActor) {
   return actorContext;
 }
 
+export function getAdminSession() {
+  if (adminSession) {
+    return adminSession;
+  }
+  try {
+    adminSession = wx.getStorageSync(ADMIN_SESSION_STORAGE_KEY) || null;
+  } catch (_err) {
+    adminSession = null;
+  }
+  return adminSession;
+}
+
+export function setAdminSession(nextSession) {
+  adminSession = nextSession || null;
+  try {
+    if (adminSession) {
+      wx.setStorageSync(ADMIN_SESSION_STORAGE_KEY, adminSession);
+      setActorContext({
+        role: adminSession.account?.role || "merchant",
+        operator: adminSession.account?.username || adminSession.account?.accountId || "merchant"
+      });
+    } else {
+      wx.removeStorageSync(ADMIN_SESSION_STORAGE_KEY);
+    }
+  } catch (_err) {
+    // ignore storage error
+  }
+  return adminSession;
+}
+
+export function clearAdminSession() {
+  return setAdminSession(null);
+}
+
 function request(url, method, data) {
   const actor = getActorContext();
+  const session = getAdminSession();
   if (TRANSPORT_MODE === "cloudContainer" && CLOUD_CONTAINER_CONFIG.enabled) {
-    return requestByCloudContainer({ url, method, data, actor }).catch((err) => {
+    return requestByCloudContainer({ url, method, data, actor, session }).catch((err) => {
       if (!CLOUD_CONTAINER_CONFIG.preferFallbackHttp) {
         throw err;
       }
-      return requestByHttp({ url, method, data, actor });
+      return requestByHttp({ url, method, data, actor, session });
     });
   }
-  return requestByHttp({ url, method, data, actor });
+  return requestByHttp({ url, method, data, actor, session });
 }
 
-function requestByHttp({ url, method, data, actor }) {
+function normalizeAssetUrl(value) {
+  const text = String(value || "");
+  const base = getBaseUrl();
+  const absoluteUploadMatch = text.match(/^https?:\/\/[^/]+(\/uploads\/.*)$/i);
+  if (absoluteUploadMatch) {
+    return `${base}${absoluteUploadMatch[1]}`;
+  }
+  if (text.startsWith("/uploads/")) {
+    return `${base}${text}`;
+  }
+  return value;
+}
+
+function normalizeResponseAssets(payload) {
+  if (typeof payload === "string") {
+    return normalizeAssetUrl(payload);
+  }
+  if (Array.isArray(payload)) {
+    return payload.map((item) => normalizeResponseAssets(item));
+  }
+  if (payload && typeof payload === "object") {
+    return Object.keys(payload).reduce((acc, key) => {
+      acc[key] = normalizeResponseAssets(payload[key]);
+      return acc;
+    }, {});
+  }
+  return payload;
+}
+
+function requestByHttp({ url, method, data, actor, session }) {
   return new Promise((resolve, reject) => {
     wx.request({
-      url: `${BASE_URL}${url}`,
+      url: `${getBaseUrl()}${url}`,
       method,
       data,
+      timeout: 10000,
       header: {
+        "ngrok-skip-browser-warning": "true",
         "x-role": actor.role,
-        "x-operator": actor.operator
+        "x-operator": actor.operator,
+        "x-admin-token": session?.token || ""
       },
       success: (res) => {
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(res.data);
+          resolve(normalizeResponseAssets(res.data));
           return;
         }
         reject(res.data || { message: "请求失败" });
       },
-      fail: (err) => reject(err)
+      fail: (err) => reject({ code: "HTTP_REQUEST_FAILED", message: err?.errMsg || "请求后端失败", ...err })
     });
   });
 }
 
-async function requestByCloudContainer({ url, method, data, actor }) {
+async function requestByCloudContainer({ url, method, data, actor, session }) {
   const ready = await ensureCloudContainerReady();
   if (!ready.initialized) {
     throw {
@@ -124,14 +197,179 @@ async function requestByCloudContainer({ url, method, data, actor }) {
     header: {
       "X-WX-SERVICE": CLOUD_CONTAINER_CONFIG.service,
       "x-role": actor.role,
-      "x-operator": actor.operator
+      "x-operator": actor.operator,
+      "x-admin-token": session?.token || ""
     },
     data
   });
   if (Number(res.statusCode) >= 200 && Number(res.statusCode) < 300) {
-    return res.data;
+    return normalizeResponseAssets(res.data);
   }
   throw res.data || { message: "云托管请求失败", statusCode: res.statusCode };
+}
+
+export async function loginAdminAccount(payload) {
+  const res = await request("/api/admin/auth/login", "POST", payload);
+  setAdminSession(res);
+  return res;
+}
+
+export function getAdminMe() {
+  return request("/api/admin/auth/me", "GET");
+}
+
+export function listAdminAccounts() {
+  return request("/api/admin/accounts", "GET");
+}
+
+export function upsertAdminAccount(payload) {
+  return request("/api/admin/accounts/upsert", "POST", payload);
+}
+
+export function deleteAdminAccount(accountId) {
+  return request("/api/admin/accounts/delete", "POST", { accountId });
+}
+
+export function listAdminWarehouses() {
+  return request("/api/admin/v2/stores", "GET").then((res) => ({
+    ...res,
+    warehouses: res.stores || []
+  }));
+}
+
+export function upsertAdminWarehouse(payload) {
+  return request("/api/admin/v2/stores/upsert", "POST", payload).then((res) => ({
+    ...res,
+    warehouse: res.store || res.warehouse
+  }));
+}
+
+export function deleteAdminWarehouse(warehouseId) {
+  return request("/api/admin/v2/stores/delete", "POST", { storeId: warehouseId });
+}
+
+export function uploadAdminImage(filePath) {
+  const actor = getActorContext();
+  const session = getAdminSession();
+  return new Promise((resolve, reject) => {
+    wx.uploadFile({
+      url: `${getBaseUrl()}/api/admin/uploads/image`,
+      filePath,
+      name: "file",
+      timeout: 10000,
+      header: {
+        "ngrok-skip-browser-warning": "true",
+        "x-role": actor.role,
+        "x-operator": actor.operator,
+        "x-admin-token": session?.token || ""
+      },
+      success: (res) => {
+        const data = (() => {
+          try {
+            return JSON.parse(res.data || "{}");
+          } catch (_err) {
+            return {};
+          }
+        })();
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          resolve(data);
+          return;
+        }
+        reject(data || { message: "上传失败" });
+      },
+      fail: reject
+    });
+  });
+}
+
+export function listAdminCatalog(warehouseId) {
+  const suffix = warehouseId ? `?storeId=${encodeURIComponent(warehouseId)}` : "";
+  return request(`/api/admin/v2/store-inventory${suffix}`, "GET");
+}
+
+export function upsertAdminCatalogItem(payload) {
+  return request("/api/admin/v2/store-inventory/upsert", "POST", {
+    ...payload,
+    storeId: payload.storeId || payload.warehouseId
+  });
+}
+
+export function deleteAdminCatalogItem(payload) {
+  return request("/api/admin/v2/store-inventory/delete", "POST", {
+    ...payload,
+    storeId: payload.storeId || payload.warehouseId
+  });
+}
+
+export function listAdminProductDetails(params = {}) {
+  const query = new URLSearchParams();
+  if (params.storeId) query.set("storeId", params.storeId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request(`/api/admin/v2/global-products${suffix}`, "GET");
+}
+
+export function upsertAdminProductDetail(payload) {
+  return request("/api/admin/v2/global-products/upsert", "POST", payload);
+}
+
+export function deleteAdminProductDetail(payload) {
+  return request("/api/admin/v2/global-products/delete", "POST", payload);
+}
+
+export function listAdminCategories() {
+  return request("/api/admin/categories", "GET");
+}
+
+export function upsertAdminCategory(payload) {
+  return request("/api/admin/categories/upsert", "POST", payload);
+}
+
+export function deleteAdminCategory(id) {
+  return request("/api/admin/categories/delete", "POST", { id });
+}
+
+export function listAdminSubCategories(params = {}) {
+  const query = new URLSearchParams();
+  if (params.primaryCategoryId) query.set("primaryCategoryId", params.primaryCategoryId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request(`/api/admin/sub-categories${suffix}`, "GET");
+}
+
+export function upsertAdminSubCategory(payload) {
+  return request("/api/admin/sub-categories/upsert", "POST", payload);
+}
+
+export function deleteAdminSubCategory(id) {
+  return request("/api/admin/sub-categories/delete", "POST", { id });
+}
+
+export function listAdminBanners() {
+  return request("/api/admin/banners", "GET");
+}
+
+export function upsertAdminBanner(payload) {
+  return request("/api/admin/banners/upsert", "POST", payload);
+}
+
+export function deleteAdminBanner(id) {
+  return request("/api/admin/banners/delete", "POST", { id });
+}
+
+export function listAdminOrders(params = {}) {
+  const query = new URLSearchParams();
+  if (params.warehouseId) query.set("warehouseId", params.warehouseId);
+  if (params.status) query.set("status", params.status);
+  if (params.limit) query.set("limit", String(params.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request(`/api/admin/orders${suffix}`, "GET");
+}
+
+export function getAdminOrderDetail(orderId) {
+  return request(`/api/admin/orders/${encodeURIComponent(orderId)}`, "GET");
+}
+
+export function progressAdminOrder(payload) {
+  return request("/api/admin/orders/progress", "POST", payload);
 }
 
 export function getHealthStatus() {
@@ -166,8 +404,19 @@ export function listRiders() {
   return request("/api/riders", "GET");
 }
 
-export function getDispatchBoard() {
-  return request("/api/dispatch/board", "GET");
+export function getDispatchBoard(params = {}) {
+  const query = new URLSearchParams();
+  if (params.warehouseId) {
+    query.set("warehouseId", String(params.warehouseId));
+  }
+  if (params.pendingOnly !== undefined) {
+    query.set("pendingOnly", params.pendingOnly ? "1" : "0");
+  }
+  if (params.mine !== undefined) {
+    query.set("mine", params.mine ? "1" : "0");
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request(`/api/dispatch/board${suffix}`, "GET");
 }
 
 export function acceptDispatchOrder(payload) {
@@ -272,7 +521,7 @@ export function updateOpsConfigCenterPermissionPolicy(payload) {
 }
 
 export function getRealtimeWsUrl() {
-  return `${BASE_URL.replace(/^http/, "ws")}/ws`;
+  return `${getBaseUrl().replace(/^http/, "ws")}/ws`;
 }
 
 export function applyAfterSale(payload) {
@@ -295,6 +544,41 @@ export function listAfterSaleTickets(params = {}) {
   }
   const suffix = query.toString() ? `?${query.toString()}` : "";
   return request(`/api/aftersale/list${suffix}`, "GET");
+}
+
+export function reviewAfterSale(payload) {
+  return request("/api/aftersale/review", "POST", payload);
+}
+
+export function progressAfterSale(payload) {
+  return request("/api/aftersale/progress", "POST", payload);
+}
+
+export function requestAfterSaleRefund(payload) {
+  return request("/api/aftersale/refund/request", "POST", payload);
+}
+
+export function listReverseOrders(params = {}) {
+  const query = new URLSearchParams();
+  if (params.storeId || params.warehouseId) {
+    query.set("storeId", String(params.storeId || params.warehouseId));
+  }
+  if (params.status) {
+    query.set("status", String(params.status));
+  }
+  if (params.limit) {
+    query.set("limit", String(params.limit));
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request(`/api/admin/aftersale/reverse-orders${suffix}`, "GET");
+}
+
+export function getReverseOrder(reverseOrderId) {
+  return request(`/api/admin/aftersale/reverse-orders/${encodeURIComponent(reverseOrderId)}`, "GET");
+}
+
+export function progressReverseOrder(payload) {
+  return request("/api/admin/aftersale/reverse-orders/progress", "POST", payload);
 }
 
 export function listAuditLogs(params = {}) {

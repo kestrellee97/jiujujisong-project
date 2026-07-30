@@ -44,12 +44,23 @@ function appendAfterSaleLog(ticket, action, remark = "", operator = "system") {
   });
 }
 
+function splitEvidenceImages(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item || "").trim()).filter(Boolean);
+  }
+  return String(value || "")
+    .split(/\r?\n|,/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export function createAfterSaleTicket({
   orderId,
   type,
   reason,
   description = "",
   requestedAmount = 0,
+  items = [],
   applicant = "customer"
 }) {
   const result = validateOrderExists(orderId);
@@ -105,6 +116,21 @@ export function createAfterSaleTicket({
     reason: normalizedReason,
     description: String(description || "").trim(),
     requestedAmount: Math.min(toAmount(requestedAmount), maxAmount),
+    items: Array.isArray(items)
+      ? items
+          .map((item) => ({
+            skuId: String(item?.skuId || "").trim(),
+            name: String(item?.name || "").trim(),
+            qty: Number(item?.qty || 0),
+            unitPrice: toAmount(item?.unitPrice || 0),
+            lineAmount: toAmount(item?.lineAmount || 0),
+            actualUnitPaidAmount: toAmount(item?.actualUnitPaidAmount ?? item?.unitPrice ?? 0),
+            actualLinePaidAmount: toAmount(item?.actualLinePaidAmount ?? item?.lineAmount ?? 0),
+            originalUnitPrice: toAmount(item?.originalUnitPrice || 0),
+            originalLineAmount: toAmount(item?.originalLineAmount || 0)
+          }))
+          .filter((item) => item.skuId && item.qty > 0)
+      : [],
     approvedAmount: 0,
     refundStatus: "NONE",
     reverseStatus: "NONE",
@@ -118,6 +144,7 @@ export function createAfterSaleTicket({
     resendShippedAt: null,
     resendDeliveredAt: null,
     reviewRemark: "",
+    reviewEvidenceImages: [],
     completeRemark: "",
     createdAt: now(),
     updatedAt: now(),
@@ -135,13 +162,15 @@ export function getAfterSaleTicket(afterSaleId) {
   return afterSales.get(afterSaleId) || null;
 }
 
-export function listAfterSaleTickets({ orderId = "", status = "", type = "", limit = 50 } = {}) {
+export function listAfterSaleTickets({ orderId = "", status = "", type = "", applicant = "", limit = 50 } = {}) {
   const max = Math.max(1, Math.min(200, Number(limit) || 50));
   const normalizedType = normalizeAfterSaleType(type);
+  const normalizedApplicant = String(applicant || "").trim();
   return Array.from(afterSales.values())
     .filter((ticket) => (!orderId ? true : ticket.orderId === orderId))
     .filter((ticket) => (!status ? true : ticket.status === status))
     .filter((ticket) => (!type ? true : ticket.type === normalizedType))
+    .filter((ticket) => (!normalizedApplicant ? true : String(ticket.applicant || "") === normalizedApplicant))
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, max);
 }
@@ -153,11 +182,36 @@ export function listAfterSaleTicketsForAnalytics({ limit = 5000 } = {}) {
     .slice(0, max);
 }
 
+export function remindAfterSaleTicket({ afterSaleId, operator = "customer", remark = "用户催促售后处理" }) {
+  const ticket = afterSales.get(afterSaleId);
+  if (!ticket) {
+    return {
+      ok: false,
+      code: "AFTERSALE_NOT_FOUND",
+      message: "售后单不存在"
+    };
+  }
+  if (["COMPLETED", "REJECTED"].includes(String(ticket.status || "").toUpperCase())) {
+    return {
+      ok: false,
+      code: "AFTERSALE_CLOSED",
+      message: "当前售后单已结束，无需催处理"
+    };
+  }
+  ticket.remindCount = Number(ticket.remindCount || 0) + 1;
+  ticket.lastRemindedAt = now();
+  ticket.updatedAt = now();
+  appendAfterSaleLog(ticket, "CUSTOMER_REMIND", remark, operator);
+  afterSales.set(ticket.afterSaleId, ticket);
+  return { ok: true, ticket };
+}
+
 export function reviewAfterSaleTicket({
   afterSaleId,
   approve,
   reviewer = "ops",
   remark = "",
+  evidenceImages = [],
   approvedAmount
 }) {
   const ticket = afterSales.get(afterSaleId);
@@ -179,6 +233,7 @@ export function reviewAfterSaleTicket({
   ticket.status = approve ? "APPROVED" : "REJECTED";
   ticket.reviewer = String(reviewer || "ops");
   ticket.reviewRemark = String(remark || "");
+  ticket.reviewEvidenceImages = splitEvidenceImages(evidenceImages);
   if (approve && ticket.type === "REFUND") {
     const order = getOrder(ticket.orderId);
     const maxAmount = toAmount(order?.summary?.totalAmount || 0);
@@ -298,4 +353,3 @@ export function progressAfterSaleTicket({
   afterSales.set(ticket.afterSaleId, ticket);
   return { ok: true, ticket };
 }
-

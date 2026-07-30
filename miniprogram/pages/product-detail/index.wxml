@@ -1,0 +1,144 @@
+﻿<view class="page product-detail-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
+
+  <view wx:if="{{product}}" class="detail-hero">
+    <swiper wx:if="{{product.images.length > 0}}" class="hero-swiper" indicator-dots autoplay circular>
+      <block wx:for="{{product.images}}" wx:key="*this">
+        <swiper-item>
+          <image class="hero-image" src="{{item}}" mode="aspectFill" />
+        </swiper-item>
+      </block>
+    </swiper>
+    <jj-bottle wx:else category="{{product.categoryId}}" tone="{{product.bottleTone}}" size="{{260}}" />
+  </view>
+
+  <jj-card wx:if="{{product}}" custom-class="buy-card">
+    <view class="deal-panel {{product.isFlashSale ? 'flash' : ''}}">
+      <view>
+        <view class="deal-label">{{product.isFlashSale ? '秒杀价' : '到手价'}}</view>
+        <view class="deal-price num"><text>¥</text>{{product.priceText}}</view>
+      </view>
+      <view class="deal-side">
+        <view wx:if="{{product.originalPriceText}}" class="deal-origin num">¥{{product.originalPriceText}}</view>
+        <view class="nearest-store-badge">{{product.nearestStockStoreText}}</view>
+        <view wx:if="{{product.isFlashSale}}" class="deal-countdown">限时抢购</view>
+      </view>
+    </view>
+    <view class="product-title">{{product.name}}</view>
+    <view class="product-sub">{{product.subtitle}}</view>
+    <view class="point-row">
+      <block wx:for="{{product.sellingPoints}}" wx:key="*this">
+        <view class="point-chip">{{item}}</view>
+      </block>
+    </view>
+    <view class="stock-row">
+      <jj-tag tone="{{product.availableStock > 0 ? 'brand' : 'default'}}">{{product.stockText}}</jj-tag>
+    </view>
+    <view class="product-meta">销量 {{product.sales}} · 单次限购 {{product.perOrderLimit}} 件 · 酒精度 {{product.abv}}</view>
+    <view class="product-origin">品牌：{{product.brand || '-'}}</view>
+    <view class="product-origin">产地/来源：{{product.origin}}</view>
+    <view class="service-tags">
+      <block wx:for="{{product.serviceTags}}" wx:key="*this">
+        <view class="service-tag">{{item}}</view>
+      </block>
+    </view>
+  </jj-card>
+
+  <jj-card wx:if="{{product}}" custom-class="spec-card">
+    <view class="section-title">购买数量</view>
+    <view class="spec-row">
+      <view class="spec-desc">当前库存 {{product.availableStock}} 件</view>
+      <view class="qty-bar">
+        <view class="qty-btn" bindtap="onTapMinusQty">-</view>
+        <view class="qty-num num">{{qty}}</view>
+        <view class="qty-btn add" bindtap="onTapPlusQty">+</view>
+      </view>
+    </view>
+  </jj-card>
+
+  <jj-card wx:if="{{product.parameters.length > 0}}" custom-class="params-card">
+    <view class="section-title">规格参数</view>
+    <block wx:for="{{product.parameters}}" wx:key="name">
+      <view class="param-row">
+        <view class="param-name">{{item.name}}</view>
+        <view class="param-value">{{item.value}}</view>
+      </view>
+    </block>
+  </jj-card>
+
+  <jj-card wx:if="{{product}}" custom-class="info-card">
+    <view class="info-tabs">
+      <view class="info-tab {{activeInfoTab === 'detail' ? 'active' : ''}}" data-tab="detail" bindtap="onTapInfoTab">商品详情</view>
+      <view class="info-tab {{activeInfoTab === 'reviews' ? 'active' : ''}}" data-tab="reviews" bindtap="onTapInfoTab">
+        商品评价
+        <text wx:if="{{product.reviewSummary.count > 0}}">({{product.reviewSummary.count}})</text>
+      </view>
+    </view>
+
+    <view wx:if="{{activeInfoTab === 'detail'}}">
+      <view class="detail-desc">{{product.guarantee}}</view>
+      <block wx:for="{{product.details}}" wx:key="*this">
+        <view class="detail-line">· {{item}}</view>
+      </block>
+    </view>
+
+    <view wx:else class="review-panel">
+      <view class="review-summary">
+        <view>
+          <view class="review-score">{{product.reviewSummary.averageRating || '暂无'}}</view>
+          <view class="review-sub">综合评分</view>
+        </view>
+        <view>
+          <view class="review-score">{{product.reviewSummary.goodRate}}%</view>
+          <view class="review-sub">好评率</view>
+        </view>
+        <view>
+          <view class="review-score">{{product.reviewSummary.count}}</view>
+          <view class="review-sub">评价数</view>
+        </view>
+      </view>
+      <block wx:if="{{product.reviews.length > 0}}">
+        <block wx:for="{{product.reviews}}" wx:key="reviewId">
+          <view class="review-item">
+            <view class="review-head">
+              <image wx:if="{{item.avatarUrl}}" class="review-avatar" src="{{item.avatarUrl}}" mode="aspectFill" />
+              <view wx:else class="review-avatar placeholder">{{item.reviewerInitial}}</view>
+              <view class="review-user">
+                <view class="review-name">{{item.nickname}}</view>
+                <view class="review-stars">{{item.ratingStars}}</view>
+              </view>
+              <view class="review-time">{{item.timeText}}</view>
+            </view>
+            <view class="review-content">{{item.content}}</view>
+            <view wx:if="{{item.images.length > 0}}" class="review-images">
+              <block wx:for="{{item.images}}" wx:for-item="img" wx:key="*this">
+                <image class="review-image" src="{{img}}" mode="aspectFill" />
+              </block>
+            </view>
+          </view>
+        </block>
+      </block>
+      <view wx:else class="review-empty">暂无评价，购买后欢迎分享真实体验</view>
+    </view>
+  </jj-card>
+
+  <view wx:if="{{product.detailImages.length > 0 && activeInfoTab === 'detail'}}" class="detail-image-section">
+    <block wx:for="{{product.detailImages}}" wx:key="*this">
+      <image class="detail-image" src="{{item}}" mode="aspectFill" />
+    </block>
+  </view>
+
+  <view wx:if="{{product}}" class="floating-service" bindtap="onTapCustomerService">
+    <view class="floating-service-icon">客</view>
+    <view>客服</view>
+  </view>
+
+  <view wx:if="{{product}}" class="bottom-bar">
+    <view>
+      <view class="bar-price num">¥{{product.price * qty}}</view>
+      <view class="bar-sub">已选 {{qty}} 件</view>
+    </view>
+    <button class="bar-btn ghost" bindtap="onTapAddCart">加入购物车</button>
+    <button class="bar-btn" loading="{{buying}}" bindtap="onTapBuyNow">立即购买</button>
+  </view>
+</view>

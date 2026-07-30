@@ -78,6 +78,32 @@ paths:
                 $ref: "#/components/schemas/CatalogResponse"
         default:
           $ref: "#/components/responses/ErrorResponse"
+  /api/shop/product/{skuId}:
+    get:
+      summary: 商品详情（主图/详情图/规格参数）
+      description: |
+        C 端商品详情页接口。返回基础 SKU、当前仓库存价格、主图/轮播图、
+        商品详情长图、卖点、服务标签、规格参数和推荐商品。
+      parameters:
+        - name: skuId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: warehouseId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 商品详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShopProductResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
   /api/order/preview:
     post:
       summary: 下单预检
@@ -154,6 +180,24 @@ paths:
       responses:
         "200":
           description: 支付成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderStatusResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /api/order/address/update:
+    post:
+      summary: 待支付订单修改收货地址并刷新预计送达时间
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderAddressUpdateInput"
+      responses:
+        "200":
+          description: 地址更新成功
           content:
             application/json:
               schema:
@@ -369,12 +413,87 @@ components:
           type: integer
         status:
           type: string
+        mainImage:
+          type: string
+        coverImage:
+          type: string
+        image:
+          type: string
     CatalogResponse:
       type: object
       properties:
         warehouseId:
           type: string
         items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogItem"
+    ShopProductParameter:
+      type: object
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+    ShopProductDetail:
+      type: object
+      properties:
+        skuId:
+          type: string
+        brand:
+          type: string
+        origin:
+          type: string
+        shortTitle:
+          type: string
+        subtitle:
+          type: string
+        mainImage:
+          type: string
+        image:
+          type: string
+        coverImage:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+        detailImages:
+          type: array
+          items:
+            type: string
+        sellingPoints:
+          type: array
+          items:
+            type: string
+        serviceTags:
+          type: array
+          items:
+            type: string
+        guarantee:
+          type: string
+        details:
+          type: array
+          items:
+            type: string
+        parameters:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShopProductParameter"
+    ShopProductResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        warehouseId:
+          type: string
+        goods:
+          allOf:
+            - $ref: "#/components/schemas/CatalogItem"
+            - $ref: "#/components/schemas/ShopProductDetail"
+        detail:
+          $ref: "#/components/schemas/ShopProductDetail"
+        recommendations:
           type: array
           items:
             $ref: "#/components/schemas/CatalogItem"
@@ -406,6 +525,18 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OrderLineInput"
+    OrderAddressUpdateInput:
+      type: object
+      required: [orderId, selectedAddressText, lat, lng]
+      properties:
+        orderId:
+          type: string
+        selectedAddressText:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
     OrderSummary:
       type: object
       properties:
@@ -460,6 +591,17 @@ components:
             CREATED / PAID / FULFILLING / COMPLETED / CANCELLED / EXPIRED 等。
         warehouseId:
           type: string
+        selectedAddressText:
+          type: string
+        position:
+          type: object
+          properties:
+            lat:
+              type: number
+            lng:
+              type: number
+        dynamicEtaMinutes:
+          type: integer
         payable:
           type: number
         etaMinutes:

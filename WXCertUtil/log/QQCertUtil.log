@@ -1,0 +1,30 @@
+2025-12-03 17:51:54 [12824] 程序初始化
+2025-12-03 17:51:54 [12824] Enter Function:WXMainWindow::WXMainWindow
+2025-12-03 17:51:54 [12824]   Enter Function:WXMainWindow::curDir
+2025-12-03 17:51:54 [12824]   Leave Function:WXMainWindow::curDir
+2025-12-03 17:51:54 [12824] Leave Function:WXMainWindow::WXMainWindow
+2025-12-03 17:52:31 [12824] Enter Function:WXMainWindow::applyCertBtnClick
+2025-12-03 17:52:31 [12824]   Enter Function:WXDialogApplyCertInfo::WXDialogApplyCertInfo
+2025-12-03 17:52:31 [12824]   Leave Function:WXDialogApplyCertInfo::WXDialogApplyCertInfo
+2025-12-03 17:52:31 [12824] Leave Function:WXMainWindow::applyCertBtnClick
+2025-12-03 18:16:39 [12824] Enter Function:WXDialogApplyCertInfo::nextStepBtnClick
+2025-12-03 18:16:39 [12824]   Enter Function:CertManager::setProperty
+2025-12-03 18:16:39 [12824]   Leave Function:CertManager::setProperty
+2025-12-03 18:16:39 [12824]   Enter Function:CertManager::getCSR
+2025-12-03 18:16:40 [12824]   Leave Function:CertManager::getCSR
+2025-12-03 18:16:45 [12824]   Enter Function:WXDialogApplyCertCSR::WXDialogApplyCertCSR
+2025-12-03 18:16:45 [12824]   Leave Function:WXDialogApplyCertCSR::WXDialogApplyCertCSR
+2025-12-03 18:16:45 [12824] Leave Function:WXDialogApplyCertInfo::nextStepBtnClick
+2025-12-03 18:17:34 [12824] Enter Function:CertManager::importP12Cert
+2025-12-03 18:17:34 [12824] Leave Function:CertManager::importP12Cert
+2025-12-03 18:17:34 [12824] Enter Function:CertManager::importP12Cert
+2025-12-03 18:17:34 [12824]   fielPath:C:\\Users\\Murphyzhang\\Documents\\WXWork\\1688850522304328\\Cache\\File\\2025-11\\out\\cert\\apiclient_cert.p12
+2025-12-03 18:17:34 [12824]   fielPath:C:\\Users\\Murphyzhang\\Documents\\WXWork\\1688850522304328\\Cache\\File\\2025-11\\out\\cert\\apiclient_cert.pem
+2025-12-03 18:17:34 [12824]   fielPath:C:\\Users\\Murphyzhang\\Documents\\WXWork\\1688850522304328\\Cache\\File\\2025-11\\out\\cert\\apiclient_key.pem
+2025-12-03 18:17:34 [12824] Leave Function:CertManager::importP12Cert
+2025-12-03 18:17:34 [12824] compress file:C:/Users/Murphyzhang/Documents/WXWork/1688850522304328/Cache/File/2025-11/out/cert/apiclient_cert.p12
+2025-12-03 18:17:34 [12824] compress file:C:/Users/Murphyzhang/Documents/WXWork/1688850522304328/Cache/File/2025-11/out/cert/apiclient_cert.pem
+2025-12-03 18:17:34 [12824] compress file:C:/Users/Murphyzhang/Documents/WXWork/1688850522304328/Cache/File/2025-11/out/cert/apiclient_key.pem
+2025-12-03 18:17:34 [12824] compress file:C:/Users/Murphyzhang/Documents/WXWork/1688850522304328/Cache/File/2025-11/out/cert/README.txt
+2025-12-03 18:17:34 [12824] Windows - JlCompress::compressFiles返回结果: 1
+2025-12-03 18:17:34 [12824] remove file path result:1 ------ C:\Tencent\WXCertUtil\opts\d720048a9d77ddf25148585debf2bd6e

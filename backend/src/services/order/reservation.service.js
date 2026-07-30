@@ -7,7 +7,7 @@
 // 行为：逐字搬迁，业务规则零变化。
 
 import { randomUUID } from "node:crypto";
-import { catalogByWarehouse } from "../warehouse/data.service.js";
+import { getStateDb } from "../../repositories/state-store.js";
 import {
   reservations,
   orders,
@@ -15,6 +15,7 @@ import {
 } from "./order-store.js";
 
 const DEFAULT_RESERVATION_TTL_SECONDS = 300;
+const db = getStateDb();
 
 function now() {
   return Date.now();
@@ -54,9 +55,13 @@ export function getReservedQty(warehouseId, skuId, excludeToken = "") {
   return qty;
 }
 
-export function getPaymentLockedQty(warehouseId, skuId) {
+export function getPaymentLockedQty(warehouseId, skuId, excludeOrderId = "") {
+  const normalizedExcludeOrderId = String(excludeOrderId || "").trim();
   let qty = 0;
   for (const lock of pendingPaymentLocks.values()) {
+    if (normalizedExcludeOrderId && String(lock.orderId || "") === normalizedExcludeOrderId) {
+      continue;
+    }
     if (!lock.active || lock.warehouseId !== warehouseId) {
       continue;
     }
@@ -68,25 +73,74 @@ export function getPaymentLockedQty(warehouseId, skuId) {
   return qty;
 }
 
-export function getAvailableStock(warehouseId, skuId, stock, excludeToken = "") {
+export function getAvailableStock(warehouseId, skuId, stock, excludeToken = "", excludeOrderId = "") {
   const reservedQty = getReservedQty(warehouseId, skuId, excludeToken);
-  const paymentLockedQty = getPaymentLockedQty(warehouseId, skuId);
-  return Math.max(0, stock - reservedQty - paymentLockedQty);
+  const paymentLockedQty = getPaymentLockedQty(warehouseId, skuId, excludeOrderId);
+  const baseStock = getBaseStock(warehouseId, skuId, stock);
+  return Math.max(0, baseStock - reservedQty - paymentLockedQty);
 }
 
-export function canFulfillAllItems(warehouseId, normalizedItems) {
-  const warehouseItems = catalogByWarehouse[warehouseId] || [];
+export function canFulfillAllItems(warehouseId, normalizedItems, { excludeOrderId = "" } = {}) {
   for (const line of normalizedItems) {
-    const sku = warehouseItems.find((item) => item.skuId === line.skuId);
-    if (!sku) {
-      return false;
-    }
-    const availableStock = getAvailableStock(warehouseId, sku.skuId, sku.stock);
+    const availableStock = getAvailableStock(warehouseId, line.skuId, null, "", excludeOrderId);
     if (line.qty > availableStock) {
       return false;
     }
   }
   return true;
+}
+
+function normalizeStatus(value = "ON") {
+  return String(value || "ON").trim().toUpperCase() === "OFF" ? "OFF" : "ON";
+}
+
+function getBaseStockFromNewStoreInventory(warehouseId = "", skuId = "") {
+  const normalizedWarehouseId = String(warehouseId || "").trim();
+  const normalizedSkuId = String(skuId || "").trim();
+  if (!normalizedWarehouseId || !normalizedSkuId) {
+    return null;
+  }
+  const row = db
+    .prepare(
+      `
+      SELECT
+        spi.stock_qty,
+        spi.reserved_qty,
+        spi.inventory_status,
+        sm.status AS store_status,
+        pm.status AS product_status,
+        ps.status AS spec_status
+      FROM store_product_inventory spi
+      INNER JOIN store_main_info sm ON sm.id = spi.store_main_info_id
+      INNER JOIN product_main_info pm ON pm.id = spi.product_main_info_id
+      INNER JOIN product_spec_price_info ps ON ps.id = spi.product_spec_price_info_id
+      WHERE spi.store_main_info_id = ?
+        AND ps.sku_id = ?
+      LIMIT 1
+    `
+    )
+    .get(normalizedWarehouseId, normalizedSkuId);
+  if (!row) {
+    return null;
+  }
+  if (
+    normalizeStatus(row.inventory_status) === "OFF" ||
+    normalizeStatus(row.store_status) === "OFF" ||
+    normalizeStatus(row.product_status) === "OFF" ||
+    normalizeStatus(row.spec_status) === "OFF"
+  ) {
+    return 0;
+  }
+  return Math.max(0, Number(row.stock_qty || 0) - Number(row.reserved_qty || 0));
+}
+
+function getBaseStock(warehouseId, skuId, fallbackStock) {
+  const newStoreStock = getBaseStockFromNewStoreInventory(warehouseId, skuId);
+  if (newStoreStock !== null) {
+    return newStoreStock;
+  }
+  const normalizedFallbackStock = Number(fallbackStock);
+  return Number.isFinite(normalizedFallbackStock) ? Math.max(0, normalizedFallbackStock) : 0;
 }
 
 export function createReservation({
@@ -193,6 +247,7 @@ export function createOrderFromReservation(reservation, orderExt = {}) {
     warehouseId: reservation.warehouseId,
     items: reservation.items,
     summary: reservation.summary,
+    actualPaidAmount: Number(reservation.summary?.actualPaidAmount ?? reservation.summary?.totalAmount ?? 0),
     position: reservation.position,
     selectedAddressText: reservation.selectedAddressText,
     ...orderExt

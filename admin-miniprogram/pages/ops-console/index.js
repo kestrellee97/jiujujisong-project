@@ -29,7 +29,7 @@ const WINDOW_DAY_OPTIONS = [
 const ROLE_OPTIONS = [
   { label: "用户(customer)", value: "customer" },
   { label: "运营(ops)", value: "ops" },
-  { label: "仓配(warehouse)", value: "warehouse" },
+  { label: "店铺履约(warehouse)", value: "warehouse" },
   { label: "财务(finance)", value: "finance" },
   { label: "管理员(admin)", value: "admin" }
 ];
@@ -53,7 +53,7 @@ const BUTTON_ITEM_DEFS = [
 ];
 const DATA_SCOPE_TYPE_OPTIONS = [
   { label: "全部数据(ALL)", value: "ALL" },
-  { label: "仓库域(WAREHOUSE)", value: "WAREHOUSE" },
+  { label: "店铺域(WAREHOUSE)", value: "WAREHOUSE" },
   { label: "城市域(CITY)", value: "CITY" },
   { label: "本人数据(SELF)", value: "SELF" }
 ];

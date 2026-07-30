@@ -130,7 +130,7 @@ const CHECKS = [
   },
   {
     id: "catalog",
-    label: "仓内商品可售校验",
+    label: "店铺商品可售校验",
     run: async ({ artifacts, runWithActor }) => {
       const warehouseId = String(artifacts.warehouseId || "");
       if (!warehouseId) {
@@ -759,7 +759,7 @@ Page({
 
   onTapOpenOrderList() {
     wx.navigateTo({
-      url: "/pages/order-list/index"
+      url: "/pages/table-list/index?table=orders"
     });
   },
 

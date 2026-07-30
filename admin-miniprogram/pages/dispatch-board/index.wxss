@@ -55,6 +55,12 @@
   flex: 1 1 260rpx;
 }
 
+.hero-actions .primary-action {
+  color: #fff;
+  background: #d80d18;
+  border-color: #d80d18;
+}
+
 .hero-tip {
   margin-top: 10rpx;
   color: #ffd8d9;
@@ -111,7 +117,17 @@
 
 .order-tags {
   display: flex;
+  flex-wrap: wrap;
   gap: 8rpx;
+}
+
+.status-line {
+  display: inline-flex;
+  margin-top: 10rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: var(--fs-12);
+  font-weight: 800;
 }
 
 .desc {
@@ -129,6 +145,51 @@
   color: var(--ink-2);
   font-size: var(--fs-12);
   background: #fff;
+}
+
+.store-filter {
+  margin-top: 12rpx;
+  padding: 14rpx;
+  border: 1rpx solid var(--line-2);
+  border-radius: var(--r-md);
+  background: #fff;
+}
+
+.store-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  color: var(--ink-2);
+  font-size: var(--fs-12);
+  font-weight: 800;
+}
+
+.store-filter-actions {
+  display: flex;
+  gap: 8rpx;
+}
+
+.store-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  max-height: 240rpx;
+  margin-top: 12rpx;
+  overflow-y: auto;
+}
+
+.store-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  max-width: 100%;
+  padding: 8rpx 12rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 999rpx;
+  background: #fff7f7;
+  color: var(--ink-2);
+  font-size: var(--fs-12);
 }
 
 .actions {

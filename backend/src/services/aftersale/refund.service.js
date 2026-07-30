@@ -56,7 +56,7 @@ export function requestAfterSaleRefund({
       message: "售后单不存在"
     };
   }
-  if (ticket.type !== "REFUND") {
+  if (!["REFUND", "RETURN"].includes(ticket.type)) {
     return {
       ok: false,
       code: "INVALID_AFTERSALE_TYPE",
@@ -99,7 +99,7 @@ export function markAfterSaleRefundCallback({
       message: "售后单不存在"
     };
   }
-  if (ticket.type !== "REFUND") {
+  if (!["REFUND", "RETURN"].includes(ticket.type)) {
     return {
       ok: false,
       code: "INVALID_AFTERSALE_TYPE",
@@ -137,7 +137,7 @@ export function listRefundReconcileCandidates({ limit = 50, minAgeMs = 30 * 1000
   const nowTs = now();
   const items = [];
   for (const ticket of afterSales.values()) {
-    if (ticket.type !== "REFUND") {
+    if (!["REFUND", "RETURN"].includes(ticket.type)) {
       continue;
     }
     if (ticket.status !== "PROCESSING" || ticket.refundStatus !== "PROCESSING") {
@@ -336,4 +336,3 @@ export async function runRefundReconcileSweep({
     alert
   };
 }
-

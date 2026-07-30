@@ -1,0 +1,13 @@
+<view class="page login-page">
+  <view class="login-panel">
+    <view class="eyebrow">MERCHANT ADMIN</view>
+    <view class="title">商家后台登录</view>
+    <view class="sub">管理员管理店铺和账号，商家维护授权店铺的商品、营业和配送订单。</view>
+
+    <input class="input" placeholder="账号" value="{{username}}" bindinput="onInputUsername" />
+    <input class="input" password placeholder="密码" value="{{password}}" bindinput="onInputPassword" />
+    <button type="primary" loading="{{loading}}" bindtap="onTapLogin">登录</button>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <view class="hint">默认测试管理员：admin / admin123456</view>
+  </view>
+</view>

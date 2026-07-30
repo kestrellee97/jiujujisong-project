@@ -4,7 +4,7 @@
   <view class="hero-card">
     <view class="hero-eyebrow">DISPATCH BOARD</view>
     <view class="hero-title">履约看板</view>
-    <view class="hero-sub">实时接单、改派、轨迹上报</view>
+    <view class="hero-sub">当前账号接单、配送、轨迹上报</view>
     <view class="hero-meta">
       <view class="jjjs-tag jjjs-tag--brand">角色 {{actorRole}}</view>
       <view class="jjjs-tag jjjs-tag--warning">10km 内履约</view>
@@ -12,15 +12,37 @@
     </view>
     <view class="hero-actions">
       <button loading="{{loading}}" bindtap="refreshBoard">刷新看板</button>
-      <button bindtap="onTapOpenOrderList">打开订单列表</button>
+      <button class="{{viewMode === 'accept' ? 'primary-action' : ''}}" bindtap="onTapGoAccept">去接单</button>
+      <button class="{{viewMode === 'delivery' ? 'primary-action' : ''}}" bindtap="onTapViewDelivery">查看待配送订单</button>
+      <button bindtap="onTapOpenConsole">数据维护</button>
     </view>
-    <view wx:if="{{!canViewBoard}}" class="hero-tip">当前角色无看板权限（需 ops/warehouse/admin）</view>
+    <view wx:if="{{!canViewBoard}}" class="hero-tip">当前角色无看板权限（需 merchant/warehouse/ops/admin）</view>
   </view>
 
   <view class="card" wx:if="{{canViewBoard}}">
     <view class="section-head">
-      <view class="title">履约订单</view>
+      <view class="title">{{viewTitle}}</view>
       <view class="sub-text">共 {{orders.length}} 条</view>
+    </view>
+    <view wx:if="{{warehouses.length > 0}}" class="store-filter">
+      <view class="store-filter-head">
+        <view>店铺筛选：已选 {{selectedWarehouseIds.length}} / {{warehouses.length}}</view>
+        <view class="store-filter-actions">
+          <button size="mini" bindtap="onTapSelectAllWarehouses">全部</button>
+          <button size="mini" bindtap="onTapClearWarehouses">清空</button>
+        </view>
+      </view>
+      <checkbox-group bindchange="onChangeWarehouse">
+        <view class="store-checks">
+          <label wx:for="{{warehouses}}" wx:key="id" wx:for-item="warehouse" class="store-chip">
+            <checkbox value="{{warehouse.id}}" checked="{{warehouse.checked}}" color="#D80D18" />
+            <text>{{warehouse.name || warehouse.id}}</text>
+          </label>
+        </view>
+      </checkbox-group>
+    </view>
+    <view class="sub-text board-filter-tip">
+      {{viewMode === 'accept' ? '待接单订单来自当前账号授权店铺，接单后自动划到当前登录账号。' : '仅展示当前登录账号已接单但未送达的订单。'}}
     </view>
     <block wx:if="{{orders.length > 0}}">
       <block wx:for="{{orders}}" wx:key="orderId">
@@ -28,10 +50,12 @@
           <view class="order-top">
             <view class="order-id num">{{item.orderId}}</view>
             <view class="order-tags">
+              <view class="jjjs-tag {{item.boardStatusClass}}">{{item.boardStatusText}}</view>
               <view class="jjjs-tag {{item.orderStatusClass}}">{{item.orderStatusText}}</view>
               <view class="jjjs-tag {{item.dispatchStatusClass}}">{{item.dispatchStatusText}}</view>
             </view>
           </view>
+          <view class="status-line {{item.boardStatusClass}}">{{item.boardStatusText}}</view>
           <view class="desc num">金额：¥{{item.summary.totalAmount}}</view>
           <view class="desc">会员等级：{{item.memberLevelText}}（优先级 {{item.dispatchPriority || 0}}）</view>
           <view class="desc">优先策略：{{item.dispatchPriorityReason || '标准出单'}}</view>
@@ -43,21 +67,9 @@
           <view wx:if="{{trackByOrder[item.orderId].riderLastLocation}}" class="desc">
             最新定位：{{trackByOrder[item.orderId].riderLastLocation.lat}}, {{trackByOrder[item.orderId].riderLastLocation.lng}}
           </view>
-          <picker
-            mode="selector"
-            range="{{riders}}"
-            range-key="riderName"
-            value="{{riderIndexByOrder[item.orderId] || 0}}"
-            data-order-id="{{item.orderId}}"
-            bindchange="onChangeRider"
-            disabled="{{!canManageDispatch}}"
-          >
-            <view class="picker">
-              选择骑手：{{riders[(riderIndexByOrder[item.orderId] || 0)].riderName || '无可用骑手'}}
-            </view>
-          </picker>
           <view class="actions">
             <button
+              wx:if="{{viewMode === 'accept'}}"
               size="mini"
               data-order-id="{{item.orderId}}"
               loading="{{actionLoadingMap['accept_' + item.orderId]}}"
@@ -66,23 +78,14 @@
             >
               接单
             </button>
-            <button
-              size="mini"
-              data-order-id="{{item.orderId}}"
-              loading="{{actionLoadingMap['reassign_' + item.orderId]}}"
-              disabled="{{(item.status !== 'PAID' && item.status !== 'FULFILLING') || !canManageDispatch || actionLoadingMap['reassign_' + item.orderId]}}"
-              bindtap="onTapReassign"
-            >
-              改派
-            </button>
             <button size="mini" data-order-id="{{item.orderId}}" bindtap="onTapOpenOrder">
               查看
             </button>
-            <button size="mini" data-order-id="{{item.orderId}}" bindtap="onTapShowTrackMap">
+            <button wx:if="{{viewMode === 'delivery'}}" size="mini" data-order-id="{{item.orderId}}" bindtap="onTapShowTrackMap">
               轨迹地图
             </button>
           </view>
-          <view class="actions">
+          <view wx:if="{{viewMode === 'delivery'}}" class="actions">
             <button
               size="mini"
               data-order-id="{{item.orderId}}"

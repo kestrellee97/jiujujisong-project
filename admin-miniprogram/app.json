@@ -1,20 +1,25 @@
 {
   "pages": [
+    "pages/login/index",
+    "pages/merchant-console/index",
+    "pages/table-list/index",
+    "pages/table-detail/index",
     "pages/ops-console/index",
     "pages/dispatch-board/index",
+    "pages/order-detail/index",
     "pages/qa-center/index",
     "pages/audit-logs/index",
     "pages/order-state-alerts/index"
   ],
   "window": {
-    "navigationBarTitleText": "酒局急送·运营后台",
+    "navigationBarTitleText": "酒局急送后台",
     "navigationBarBackgroundColor": "#0F172A",
     "navigationBarTextStyle": "white",
     "backgroundColor": "#F8FAFC"
   },
   "permission": {
     "scope.userLocation": {
-      "desc": "用于运营/履约定位与回写"
+      "desc": "用于后台店铺地图选址"
     }
   },
   "requiredPrivateInfos": [

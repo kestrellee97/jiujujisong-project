@@ -6,7 +6,6 @@ M11 组件层只沉淀可复用基础件，不直接改页面视觉稿。最终 
 
 | 组件 | 用途 | 主要属性 | 事件 |
 |---|---|---|---|
-| `jj-button` | 主操作、次操作、危险操作按钮 | `kind`、`size`、`full`、`disabled`、`loading` | `tap` |
 | `jj-card` | 白底内容卡片 | `padding`、`radius`、`tappable` | `tap` |
 | `jj-tag` | 状态、标签、库存提示 | `tone`、`subtle`、`text` | - |
 | `jj-notice` | 页面顶部/区块内提示 | `tone`、`text`、`closable` | `close` |
@@ -18,7 +17,6 @@ M11 组件层只沉淀可复用基础件，不直接改页面视觉稿。最终 
 ```json
 {
   "usingComponents": {
-    "jj-button": "/components/jj-button/index",
     "jj-card": "/components/jj-card/index",
     "jj-tag": "/components/jj-tag/index",
     "jj-notice": "/components/jj-notice/index",

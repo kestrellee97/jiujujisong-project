@@ -11,46 +11,46 @@ page {
   --ink-4: #9A8E8F;
   --ink-5: #C7BFC0;
 
-  --line: #EFE9E6;
-  --line-2: #E5DDDA;
-  --bg: #F7F4F1;
+  --line: #EEEEEE;
+  --line-2: #DDDDDD;
+  --bg: #F6F6F6;
   --surface: #FFFFFF;
-  --surface-2: #FBF8F5;
+  --surface-2: #FAFAFA;
   --on-solid: #FFFFFF;
   --tag-default-bg: #F1F3F6;
   --overlay-black-soft: rgba(0, 0, 0, 0.04);
   --overlay-white-soft: rgba(255, 255, 255, 0.05);
   --spinner-track-on-solid: rgba(255, 255, 255, 0.3);
 
-  --success: #00A870;
-  --success-bg: #E6F7F0;
-  --warning: #FF8A00;
-  --warning-bg: #FFF4E5;
+  --success: var(--ink-1);
+  --success-bg: #F3F3F3;
+  --warning: var(--brand);
+  --warning-bg: var(--brand-50);
   --error: #F5222D;
   --error-bg: #FEEDEE;
-  --info: #1677FF;
-  --info-bg: #E8F2FF;
-  --gold: #C8A24B;
-  --gold-bg: #FAF1DC;
+  --info: var(--ink-1);
+  --info-bg: #F3F3F3;
+  --gold: var(--brand);
+  --gold-bg: var(--brand-50);
 
-  --bottle-brand-start: #0A5FFF;
-  --bottle-brand-end: #084BD1;
-  --bottle-amber-start: #B8791C;
-  --bottle-amber-end: #8B5A0F;
-  --bottle-crimson-start: #8B1E2F;
-  --bottle-crimson-end: #5E1220;
-  --bottle-golden-start: #D4A226;
-  --bottle-golden-end: #A87B0F;
-  --bottle-teal-start: #0F766E;
-  --bottle-teal-end: #0B5A55;
-  --bottle-slate-start: #3B4252;
-  --bottle-slate-end: #242832;
+  --bottle-brand-start: #1A0E0F;
+  --bottle-brand-end: #3D2E2F;
+  --bottle-amber-start: #1A0E0F;
+  --bottle-amber-end: #3D2E2F;
+  --bottle-crimson-start: #E71619;
+  --bottle-crimson-end: #7E0709;
+  --bottle-golden-start: #E71619;
+  --bottle-golden-end: #7E0709;
+  --bottle-teal-start: #1A0E0F;
+  --bottle-teal-end: #3D2E2F;
+  --bottle-slate-start: #1A0E0F;
+  --bottle-slate-end: #3D2E2F;
   --bottle-on-brand: #FFFFFF;
-  --bottle-on-amber: #FFF4D9;
-  --bottle-on-crimson: #FFD9DD;
-  --bottle-on-golden: #FFF7DC;
-  --bottle-on-teal: #D6F1EE;
-  --bottle-on-slate: #E5E9F0;
+  --bottle-on-amber: #FFFFFF;
+  --bottle-on-crimson: #FFFFFF;
+  --bottle-on-golden: #FFFFFF;
+  --bottle-on-teal: #FFFFFF;
+  --bottle-on-slate: #FFFFFF;
 
   --r-xs: 4rpx;
   --r-sm: 12rpx;
@@ -86,6 +86,12 @@ page {
   --sp-12: 48rpx;
 
   --hit-area: 88rpx;
+  --btn-height-sm: 56rpx;
+  --btn-height-md: 72rpx;
+  --btn-height-lg: 82rpx;
+  --btn-px-sm: 5px;
+  --btn-px-md: 5px;
+  --btn-px-lg: 5px;
 
   /* backward compatibility aliases for existing pages */
   --text-main: var(--ink-1);
@@ -154,7 +160,7 @@ page {
 .jjjs-notice--info {
   background: var(--info-bg);
   color: var(--info);
-  border-left-color: var(--info);
+  border-left-color: var(--ink-1);
 }
 
 .jjjs-notice--warning {

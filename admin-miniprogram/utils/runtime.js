@@ -1,8 +1,8 @@
-export const TRANSPORT_MODE = "cloudContainer";
-export const BASE_URL = "http://127.0.0.1:3100";
+export const TRANSPORT_MODE = "http";
+export const BASE_URL = "https://consumer-uni-persistent-cruises.trycloudflare.com";
 
 export const CLOUD_CONTAINER_CONFIG = {
-  enabled: true,
+  enabled: false,
   env: "prod-d9g4vg1dibd0fc49f",
   service: "express-i1pf",
   preferFallbackHttp: true

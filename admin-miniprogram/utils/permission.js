@@ -1,4 +1,4 @@
-// admin-miniprogram 版本 —— 4 个后台角色（ops / warehouse / finance / admin），不含 customer。
+// admin-miniprogram 版本 —— 后台角色（ops / warehouse / merchant / finance / admin），不含 customer。
 // runtime apply*/resolve* shape 与 C 端 miniprogram/utils/permission.js 完全一致，仅角色枚举与 fallback 不同。
 
 export const ROLE_PERMISSIONS = {
@@ -15,6 +15,15 @@ export const ROLE_PERMISSIONS = {
     dispatchBoardAccess: true,
     dispatchManage: true,
     aftersaleReview: false,
+    aftersaleProgress: true,
+    aftersaleRefundRequest: false,
+    refundMockCallback: false,
+    auditLogsAccess: false
+  },
+  merchant: {
+    dispatchBoardAccess: true,
+    dispatchManage: true,
+    aftersaleReview: true,
     aftersaleProgress: true,
     aftersaleRefundRequest: false,
     refundMockCallback: false,
@@ -50,6 +59,14 @@ export const ROLE_MENU_PERMISSIONS = {
     configCenter: true
   },
   warehouse: {
+    orderList: true,
+    dispatchBoard: true,
+    afterSaleConsole: true,
+    auditLogs: false,
+    opsDashboard: false,
+    configCenter: false
+  },
+  merchant: {
     orderList: true,
     dispatchBoard: true,
     afterSaleConsole: true,
@@ -96,6 +113,16 @@ export const ROLE_BUTTON_PERMISSIONS = {
     updateMarketingConfig: false,
     updatePermissionPolicy: false
   },
+  merchant: {
+    refreshOrders: true,
+    openDispatchBoard: true,
+    openAfterSaleConsole: true,
+    openAuditLogs: false,
+    refreshOpsDashboard: false,
+    updateRiskPolicy: false,
+    updateMarketingConfig: false,
+    updatePermissionPolicy: false
+  },
   finance: {
     refreshOrders: true,
     openDispatchBoard: false,
@@ -125,6 +152,11 @@ export const ROLE_DATA_SCOPE = {
     cityCodes: []
   },
   warehouse: {
+    scopeType: "WAREHOUSE",
+    warehouseIds: [],
+    cityCodes: []
+  },
+  merchant: {
     scopeType: "WAREHOUSE",
     warehouseIds: [],
     cityCodes: []

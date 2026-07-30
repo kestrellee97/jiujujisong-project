@@ -9,7 +9,7 @@ import { createPermissionPolicyRepository } from "../../repositories/permission-
 const POLICY_STATE_KEY = "permissionPolicyConfig";
 const POLICY_ENTRY_KEY = "config";
 const policyRepository = createPermissionPolicyRepository();
-const ROLES = ["customer", "ops", "warehouse", "finance", "admin"];
+const ROLES = ["customer", "ops", "warehouse", "merchant", "finance", "admin"];
 const PERMISSION_KEYS = [
   "dispatchBoardAccess",
   "dispatchManage",
@@ -61,6 +61,15 @@ const DEFAULT_ROLE_POLICY = {
     dispatchBoardAccess: true,
     dispatchManage: true,
     aftersaleReview: false,
+    aftersaleProgress: true,
+    aftersaleRefundRequest: false,
+    refundMockCallback: false,
+    auditLogsAccess: false
+  },
+  merchant: {
+    dispatchBoardAccess: true,
+    dispatchManage: true,
+    aftersaleReview: true,
     aftersaleProgress: true,
     aftersaleRefundRequest: false,
     refundMockCallback: false,
@@ -118,6 +127,14 @@ const DEFAULT_ROLE_MENU_POLICY = {
     opsDashboard: false,
     configCenter: false
   },
+  merchant: {
+    orderList: true,
+    dispatchBoard: true,
+    afterSaleConsole: true,
+    auditLogs: false,
+    opsDashboard: false,
+    configCenter: false
+  },
   finance: {
     orderList: true,
     dispatchBoard: false,
@@ -167,6 +184,16 @@ const DEFAULT_ROLE_BUTTON_POLICY = {
     updateMarketingConfig: false,
     updatePermissionPolicy: false
   },
+  merchant: {
+    refreshOrders: true,
+    openDispatchBoard: true,
+    openAfterSaleConsole: true,
+    openAuditLogs: false,
+    refreshOpsDashboard: false,
+    updateRiskPolicy: false,
+    updateMarketingConfig: false,
+    updatePermissionPolicy: false
+  },
   finance: {
     refreshOrders: true,
     openDispatchBoard: false,
@@ -201,6 +228,11 @@ const DEFAULT_ROLE_DATA_SCOPE_POLICY = {
     cityCodes: []
   },
   warehouse: {
+    scopeType: "WAREHOUSE",
+    warehouseIds: [],
+    cityCodes: []
+  },
+  merchant: {
     scopeType: "WAREHOUSE",
     warehouseIds: [],
     cityCodes: []

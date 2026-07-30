@@ -83,7 +83,7 @@
       <view class="title">关键产物</view>
       <view class="sub-text">本次验收链路沉淀数据</view>
     </view>
-    <view class="desc">仓库：{{artifacts.warehouseName || '-'}} {{artifacts.warehouseId ? ('(' + artifacts.warehouseId + ')') : ''}}</view>
+    <view class="desc">店铺：{{artifacts.warehouseName || '-'}} {{artifacts.warehouseId ? ('(' + artifacts.warehouseId + ')') : ''}}</view>
     <view class="desc">验收 SKU：{{artifacts.skuId || '-'}}</view>
     <view class="desc">预检实付：¥{{artifacts.previewTotalAmount || 0}}</view>
     <view class="desc">取消订单：{{artifacts.cancelledOrderId || '-'}}</view>

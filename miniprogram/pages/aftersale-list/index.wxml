@@ -1,202 +1,100 @@
-<view class="page">
-  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
+<view class="page aftersale-list-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
 
-  <view class="hero-card">
-    <view class="hero-eyebrow">AFTER-SALE CONSOLE</view>
+  <view class="console-hero">
+    <view class="hero-eyebrow">售后处理</view>
     <view class="hero-title">售后处理台</view>
     <view class="hero-sub">审核、退款、逆向履约一站式处置</view>
     <view class="hero-meta">
-      <view class="jjjs-tag jjjs-tag--brand">角色 {{actorRole}}</view>
-      <view wx:if="{{!canReview}}" class="jjjs-tag jjjs-tag--warning">无审核权限</view>
-      <view wx:if="{{!canRequestRefund}}" class="jjjs-tag jjjs-tag--warning">无退款权限</view>
+      <jj-tag tone="brand">角色 {{actorRole}}</jj-tag>
+      <jj-tag wx:if="{{!canReview}}" tone="warning">无审核权限</jj-tag>
+      <jj-tag wx:if="{{!canRequestRefund}}" tone="warning">无退款权限</jj-tag>
     </view>
   </view>
 
-  <view class="card">
+  <jj-card custom-class="filter-card">
     <view class="section-head">
-      <view class="title">筛选条件</view>
-      <view class="sub-text">按状态与类型快速定位工单</view>
+      <view>
+        <view class="section-title">筛选条件</view>
+        <view class="section-sub">按状态与类型快速定位工单</view>
+      </view>
+      <jj-tag tone="info">{{tickets.length}} 单</jj-tag>
     </view>
-    <input
-      class="picker"
-      placeholder="订单号（留空为全部）"
-      value="{{orderId}}"
-      bindinput="onInputOrderId"
-    />
-    <picker
-      mode="selector"
-      range="{{statusOptions}}"
-      range-key="label"
-      value="{{statusIndex}}"
-      bindchange="onChangeStatus"
-    >
-      <view class="picker">状态：{{statusOptions[statusIndex].label}}</view>
-    </picker>
-    <picker
-      mode="selector"
-      range="{{typeOptions}}"
-      range-key="label"
-      value="{{typeIndex}}"
-      bindchange="onChangeType"
-    >
-      <view class="picker">类型：{{typeOptions[typeIndex].label}}</view>
-    </picker>
-    <button loading="{{loading}}" bindtap="fetchTickets">刷新售后列表</button>
-  </view>
+    <input class="input" placeholder="订单号（留空为全部）" value="{{orderId}}" bindinput="onInputOrderId" />
+    <view class="filter-grid">
+      <picker mode="selector" range="{{statusOptions}}" range-key="label" value="{{statusIndex}}" bindchange="onChangeStatus">
+        <view class="filter-pill">状态：{{statusOptions[statusIndex].label}}</view>
+      </picker>
+      <picker mode="selector" range="{{typeOptions}}" range-key="label" value="{{typeIndex}}" bindchange="onChangeType">
+        <view class="filter-pill active">类型：{{typeOptions[typeIndex].label}}</view>
+      </picker>
+    </view>
+    <button class="submit-btn" loading="{{loading}}" bindtap="fetchTickets">刷新售后列表</button>
+  </jj-card>
 
-  <view class="card">
-    <view class="section-head">
-      <view class="title">售后单</view>
-      <view class="sub-text">共 {{tickets.length}} 条</view>
-    </view>
-    <block wx:if="{{tickets.length > 0}}">
-      <block wx:for="{{tickets}}" wx:key="afterSaleId">
-        <view class="ticket">
-          <view class="ticket-top">
+  <block wx:if="{{tickets.length > 0}}">
+    <block wx:for="{{tickets}}" wx:key="afterSaleId">
+      <jj-card custom-class="ticket-card">
+        <view class="ticket-top">
+          <view>
             <view class="ticket-id num">{{item.afterSaleId}}</view>
-            <view class="ticket-tags">
-              <view class="jjjs-tag jjjs-tag--brand">{{item.typeText}}</view>
-              <view class="jjjs-tag {{item.statusClass}}">{{item.statusText}}</view>
-            </view>
+            <view class="ticket-order num">订单 {{item.orderId}}</view>
           </view>
-          <view class="desc">订单号：{{item.orderId}}</view>
-          <view class="desc">原因：{{item.reason}}</view>
-          <view wx:if="{{item.requestedAmount > 0}}" class="desc">申请金额：¥{{item.requestedAmountText}}</view>
-          <view wx:if="{{item.approvedAmount > 0}}" class="desc">审核金额：¥{{item.approvedAmountText}}</view>
-          <view wx:if="{{item.type === 'REFUND'}}" class="refund-row">
-            <view class="refund-label">退款状态</view>
-            <view class="jjjs-tag {{item.refundStatusClass}}">{{item.refundStatusText}}</view>
-          </view>
-          <view wx:if="{{item.refundId}}" class="desc">退款单号：{{item.refundId}}</view>
-          <view wx:if="{{item.channelRefundNo}}" class="desc">微信退款单号：{{item.channelRefundNo}}</view>
-          <view wx:if="{{item.refundFailReason}}" class="desc">退款失败原因：{{item.refundFailReason}}</view>
-          <view wx:if="{{item.logisticsNo}}" class="desc">补发单号：{{item.logisticsNo}}</view>
-          <view wx:if="{{item.reverseWaybillNo}}" class="desc">逆向单号：{{item.reverseWaybillNo}}</view>
-          <view class="ticket-time">创建时间戳：{{item.createdAtText}}</view>
-          <view class="actions" wx:if="{{item.status === 'APPLIED' && canReview}}">
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              loading="{{actionLoadingMap['approve_' + item.afterSaleId]}}"
-              disabled="{{actionLoadingMap['approve_' + item.afterSaleId]}}"
-              bindtap="onTapApprove"
-            >
-              审核通过
-            </button>
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              loading="{{actionLoadingMap['reject_' + item.afterSaleId]}}"
-              disabled="{{actionLoadingMap['reject_' + item.afterSaleId]}}"
-              bindtap="onTapReject"
-            >
-              审核拒绝
-            </button>
-          </view>
-          <view class="actions" wx:if="{{item.type === 'REFUND' && item.status === 'APPROVED' && (item.refundStatus === 'NONE' || item.refundStatus === 'FAILED') && canRequestRefund}}">
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              loading="{{actionLoadingMap['refund_request_' + item.afterSaleId]}}"
-              disabled="{{actionLoadingMap['refund_request_' + item.afterSaleId]}}"
-              bindtap="onTapRequestRefund"
-            >
-              发起退款
-            </button>
-          </view>
-          <view class="actions" wx:if="{{item.type === 'REFUND' && item.status === 'PROCESSING' && item.refundStatus === 'PROCESSING' && item.refundId && canMockRefundCallback}}">
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              data-refund-id="{{item.refundId}}"
-              data-success="true"
-              loading="{{actionLoadingMap['refund_callback_' + item.afterSaleId + '_ok']}}"
-              disabled="{{actionLoadingMap['refund_callback_' + item.afterSaleId + '_ok']}}"
-              bindtap="onTapMockRefundCallback"
-            >
-              模拟退款成功回调
-            </button>
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              data-refund-id="{{item.refundId}}"
-              data-success="false"
-              loading="{{actionLoadingMap['refund_callback_' + item.afterSaleId + '_fail']}}"
-              disabled="{{actionLoadingMap['refund_callback_' + item.afterSaleId + '_fail']}}"
-              bindtap="onTapMockRefundCallback"
-            >
-              模拟退款失败回调
-            </button>
-          </view>
-          <view class="actions" wx:if="{{(item.status === 'APPROVED' || item.status === 'PROCESSING') && item.type === 'RETURN' && canProgress}}">
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              data-action="RETURN_PICKED"
-              loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_PICKED']}}"
-              disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_PICKED']}}"
-              bindtap="onTapProgress"
-            >
-              已揽收
-            </button>
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              data-action="RETURN_RECEIVED"
-              loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_RECEIVED']}}"
-              disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_RECEIVED']}}"
-              bindtap="onTapProgress"
-            >
-              已回仓
-            </button>
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              data-action="RETURN_RESTOCKED"
-              loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_RESTOCKED']}}"
-              disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_RESTOCKED']}}"
-              bindtap="onTapProgress"
-            >
-              已入库
-            </button>
-          </view>
-          <view class="actions" wx:if="{{(item.status === 'APPROVED' || item.status === 'PROCESSING') && item.type === 'RESEND' && canProgress}}">
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              data-action="RESEND_SHIPPED"
-              loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RESEND_SHIPPED']}}"
-              disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RESEND_SHIPPED']}}"
-              bindtap="onTapProgress"
-            >
-              补发出库
-            </button>
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              data-action="RESEND_DELIVERED"
-              loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RESEND_DELIVERED']}}"
-              disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RESEND_DELIVERED']}}"
-              bindtap="onTapProgress"
-            >
-              补发签收
-            </button>
-          </view>
-          <view class="actions" wx:if="{{(item.status === 'APPROVED' || item.status === 'PROCESSING') && item.type === 'TICKET' && canProgress}}">
-            <button
-              size="mini"
-              data-after-sale-id="{{item.afterSaleId}}"
-              data-action="TICKET_RESOLVED"
-              loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_TICKET_RESOLVED']}}"
-              disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_TICKET_RESOLVED']}}"
-              bindtap="onTapProgress"
-            >
-              工单完结
-            </button>
+          <view class="ticket-tags">
+            <jj-tag tone="brand">{{item.typeText}}</jj-tag>
+            <view class="jjjs-tag {{item.statusClass}}">{{item.statusText}}</view>
           </view>
         </view>
-      </block>
+
+        <view class="ticket-body">
+          <view class="ticket-reason">{{item.reason}}</view>
+          <view wx:if="{{item.requestedAmount > 0}}" class="ticket-line">申请金额：¥{{item.requestedAmountText}}</view>
+          <view wx:if="{{item.approvedAmount > 0}}" class="ticket-line">审核金额：¥{{item.approvedAmountText}}</view>
+          <view wx:if="{{item.refundId}}" class="ticket-line">退款单号：{{item.refundId}}</view>
+          <view wx:if="{{item.logisticsNo}}" class="ticket-line">补发单号：{{item.logisticsNo}}</view>
+          <view wx:if="{{item.reverseWaybillNo}}" class="ticket-line">逆向单号：{{item.reverseWaybillNo}}</view>
+        </view>
+
+        <view wx:if="{{item.type === 'REFUND'}}" class="refund-box">
+          <view class="refund-label">退款状态</view>
+          <view class="jjjs-tag {{item.refundStatusClass}}">{{item.refundStatusText}}</view>
+        </view>
+
+        <view class="ops-actions" wx:if="{{item.status === 'APPLIED' && canReview}}">
+          <button class="small-btn primary" data-after-sale-id="{{item.afterSaleId}}" loading="{{actionLoadingMap['approve_' + item.afterSaleId]}}" disabled="{{actionLoadingMap['approve_' + item.afterSaleId]}}" bindtap="onTapApprove">审核通过</button>
+          <button class="small-btn danger" data-after-sale-id="{{item.afterSaleId}}" loading="{{actionLoadingMap['reject_' + item.afterSaleId]}}" disabled="{{actionLoadingMap['reject_' + item.afterSaleId]}}" bindtap="onTapReject">审核拒绝</button>
+        </view>
+
+        <view class="ops-actions" wx:if="{{item.type === 'REFUND' && item.status === 'APPROVED' && (item.refundStatus === 'NONE' || item.refundStatus === 'FAILED') && canRequestRefund}}">
+          <button class="small-btn primary" data-after-sale-id="{{item.afterSaleId}}" loading="{{actionLoadingMap['refund_request_' + item.afterSaleId]}}" disabled="{{actionLoadingMap['refund_request_' + item.afterSaleId]}}" bindtap="onTapRequestRefund">发起退款</button>
+        </view>
+
+        <view class="ops-actions" wx:if="{{item.type === 'REFUND' && item.status === 'PROCESSING' && item.refundStatus === 'PROCESSING' && item.refundId && canMockRefundCallback}}">
+          <button class="small-btn primary" data-after-sale-id="{{item.afterSaleId}}" data-refund-id="{{item.refundId}}" data-success="true" loading="{{actionLoadingMap['refund_callback_' + item.afterSaleId + '_ok']}}" disabled="{{actionLoadingMap['refund_callback_' + item.afterSaleId + '_ok']}}" bindtap="onTapMockRefundCallback">退款成功</button>
+          <button class="small-btn danger" data-after-sale-id="{{item.afterSaleId}}" data-refund-id="{{item.refundId}}" data-success="false" loading="{{actionLoadingMap['refund_callback_' + item.afterSaleId + '_fail']}}" disabled="{{actionLoadingMap['refund_callback_' + item.afterSaleId + '_fail']}}" bindtap="onTapMockRefundCallback">退款失败</button>
+        </view>
+
+        <view class="ops-actions" wx:if="{{(item.status === 'APPROVED' || item.status === 'PROCESSING') && item.type === 'RETURN' && canProgress}}">
+          <button class="small-btn" data-after-sale-id="{{item.afterSaleId}}" data-action="RETURN_PICKED" loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_PICKED']}}" disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_PICKED']}}" bindtap="onTapProgress">已揽收</button>
+          <button class="small-btn" data-after-sale-id="{{item.afterSaleId}}" data-action="RETURN_RECEIVED" loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_RECEIVED']}}" disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_RECEIVED']}}" bindtap="onTapProgress">已回仓</button>
+          <button class="small-btn primary" data-after-sale-id="{{item.afterSaleId}}" data-action="RETURN_RESTOCKED" loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_RESTOCKED']}}" disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RETURN_RESTOCKED']}}" bindtap="onTapProgress">已入库</button>
+        </view>
+
+        <view class="ops-actions" wx:if="{{(item.status === 'APPROVED' || item.status === 'PROCESSING') && item.type === 'RESEND' && canProgress}}">
+          <button class="small-btn" data-after-sale-id="{{item.afterSaleId}}" data-action="RESEND_SHIPPED" loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RESEND_SHIPPED']}}" disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RESEND_SHIPPED']}}" bindtap="onTapProgress">补发出库</button>
+          <button class="small-btn primary" data-after-sale-id="{{item.afterSaleId}}" data-action="RESEND_DELIVERED" loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_RESEND_DELIVERED']}}" disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_RESEND_DELIVERED']}}" bindtap="onTapProgress">补发签收</button>
+        </view>
+
+        <view class="ops-actions" wx:if="{{(item.status === 'APPROVED' || item.status === 'PROCESSING') && item.type === 'TICKET' && canProgress}}">
+          <button class="small-btn primary" data-after-sale-id="{{item.afterSaleId}}" data-action="TICKET_RESOLVED" loading="{{actionLoadingMap['progress_' + item.afterSaleId + '_TICKET_RESOLVED']}}" disabled="{{actionLoadingMap['progress_' + item.afterSaleId + '_TICKET_RESOLVED']}}" bindtap="onTapProgress">工单完结</button>
+        </view>
+      </jj-card>
     </block>
-    <view wx:else class="muted">暂无售后单</view>
+  </block>
+
+  <view wx:else class="empty-card">
+    <image class="empty-rabbit" src="/assets/rabbit-mascot.png" mode="aspectFit" />
+    <view class="empty-title">暂无售后单</view>
+    <view class="empty-sub">当前筛选下没有需要处理的售后工单</view>
   </view>
 </view>

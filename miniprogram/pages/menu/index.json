@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "酒局急送",
+  "usingComponents": {
+    "jj-card": "/components/jj-card/index",
+    "jj-notice": "/components/jj-notice/index",
+    "jj-bottle": "/components/jj-bottle/index"
+  }
+}

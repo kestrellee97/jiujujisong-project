@@ -1,113 +1,109 @@
-<view class="page">
-  <view class="card">
-    <view class="title">查询订单</view>
-    <input class="input" placeholder="请输入订单号" value="{{orderId}}" bindinput="onInputOrderId" />
-    <view class="action-row">
-      <button type="primary" loading="{{loading}}" bindtap="fetchOrder">加载订单</button>
-      <button bindtap="onTapOpenOrderList">订单列表</button>
-      <button bindtap="onTapOpenAfterSale">申请售后</button>
-      <button bindtap="onTapOpenAfterSaleConsole">售后处理台</button>
-    </view>
-  </view>
+<view class="page detail-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
 
-  <view wx:if="{{order}}" class="hero-card">
+  <view wx:if="{{order}}" class="detail-hero">
     <view class="hero-top">
-      <view class="hero-label">订单状态</view>
-      <view class="{{orderStatusClass}}">{{orderStatusText}}</view>
+      <view>
+        <view class="hero-eyebrow">订单详情</view>
+        <view class="hero-title">{{orderStatusText}}</view>
+      </view>
+      <jj-tag tone="{{orderStatusTone}}" subtle="{{false}}">{{orderStatusText}}</jj-tag>
     </view>
     <view class="hero-order num">#{{order.orderId}}</view>
     <view class="hero-amount num">¥{{order.summary.totalAmount}}</view>
-    <view class="hero-sub ellipsis-2">配送地址：{{order.selectedAddressText}}</view>
+    <view class="hero-address ellipsis-2">{{order.selectedAddressText || order.address}}</view>
+    <view wx:if="{{order.receiverName || order.receiverPhone}}" class="hero-address">
+      {{order.receiverName}} {{order.receiverPhone}}
+    </view>
   </view>
 
-  <view wx:if="{{order}}" class="card">
-    <view class="title">订单进度</view>
-    <block wx:for="{{timeline}}" wx:key="step">
-      <view class="timeline-item">
-        <view class="timeline-dot {{item.state}}"></view>
-        <view class="timeline-main">
-          <view class="timeline-head">
-            <view class="timeline-step">{{item.step}}</view>
-            <view class="timeline-time num">{{item.time || '--:--'}}</view>
-          </view>
-        </view>
+  <jj-card wx:if="{{order}}" custom-class="timeline-card">
+    <view class="section-head">
+      <view>
+        <view class="section-title">订单轨迹</view>
+        <view class="section-sub">实时订阅订单状态更新</view>
+      </view>
+      <jj-tag tone="brand">实时</jj-tag>
+    </view>
+    <jj-timeline items="{{timeline}}" />
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="action-card">
+    <view class="section-title">订单服务</view>
+    <view class="action-grid">
+      <button wx:if="{{canPayOrder}}" class="pill-btn primary" loading="{{loading}}" bindtap="onTapPay">立即支付</button>
+      <button wx:if="{{canCancelOrder}}" class="pill-btn danger" loading="{{loading}}" bindtap="onTapCancelOrder">取消订单</button>
+      <button wx:if="{{canReviewOrder}}" class="pill-btn primary" bindtap="onTapReviewOrder">去评价</button>
+      <button wx:if="{{canAfterSale}}" class="pill-btn primary" bindtap="onTapOpenAfterSale">申请售后</button>
+      <button class="pill-btn" bindtap="onTapCustomerService">联系客服</button>
+    </view>
+    <view wx:if="{{order.status === 'FULFILLING'}}" class="action-tip">配送中的订单取消将自动按未收货退款提交售后申请。</view>
+    <view wx:if="{{!canAfterSale}}" class="action-tip">售后功能仅对已经付款的订单生效。</view>
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="info-card">
+    <view class="section-title">履约信息</view>
+    <view class="info-grid">
+      <view class="info-box">
+        <view class="info-label">派单状态</view>
+        <view class="info-value">{{order.dispatchStatusText || '待派单'}}</view>
+      </view>
+      <view class="info-box">
+        <view class="info-label">商品备货</view>
+        <view class="info-value">{{order.stockDeducted ? '已锁定库存' : '等待备货'}}</view>
+      </view>
+      <view class="info-box">
+        <view class="info-label">会员权益</view>
+        <view class="info-value">{{order.memberLevelText || '普通会员'}}</view>
+      </view>
+      <view class="info-box">
+        <view class="info-label">积分奖励</view>
+        <view class="info-value">{{order.memberRewardIssued ? ('+' + order.memberRewardPoints) : '未发放'}}</view>
+      </view>
+    </view>
+    <view class="info-note">{{order.dispatchPriorityReason || '订单将按预计时效安排配送'}}</view>
+    <view wx:if="{{order.expectedDeliveryMinutes}}" class="info-note num">
+      预计 {{order.expectedDeliveryMinutes}} 分钟送达 · 距离 {{order.distanceKm}} km
+    </view>
+  </jj-card>
+
+  <jj-card wx:if="{{order && order.feeDetails && order.feeDetails.length}}" custom-class="fee-card">
+    <view class="section-title">费用明细</view>
+    <block wx:for="{{order.feeDetails}}" wx:key="name">
+      <view class="fee-row">
+        <text>{{item.name}}</text>
+        <text class="num">¥{{item.amount}}</text>
       </view>
     </block>
-  </view>
+  </jj-card>
 
-  <view wx:if="{{order}}" class="card">
-    <view class="title">状态流转操作</view>
-    <view class="action-row">
-      <button
-        type="primary"
-        loading="{{loading}}"
-        disabled="{{order.status !== 'PENDING_PAYMENT'}}"
-        bindtap="onTapPay"
-      >
-        模拟支付
-      </button>
-      <button
-        loading="{{loading}}"
-        disabled="{{order.status !== 'PENDING_PAYMENT'}}"
-        bindtap="onTapWechatPayCallback"
-      >
-        微信回调
-      </button>
-      <button
-        loading="{{loading}}"
-        disabled="{{order.status !== 'PENDING_PAYMENT'}}"
-        bindtap="onTapCancelOrder"
-      >
-        取消订单
-      </button>
-      <button
-        loading="{{loading}}"
-        disabled="{{order.status !== 'PAID'}}"
-        bindtap="onTapStartFulfilling"
-      >
-        开始履约
-      </button>
-      <button
-        loading="{{loading}}"
-        disabled="{{order.status !== 'FULFILLING'}}"
-        bindtap="onTapCompleteFulfilling"
-      >
-        完成履约
-      </button>
+  <jj-card wx:if="{{order && order.discountDetails && order.discountDetails.length}}" custom-class="discount-card">
+    <view class="section-title">优惠明细</view>
+    <block wx:for="{{order.discountDetails}}" wx:key="couponId">
+      <view class="fee-row">
+        <text>{{item.name || item.couponCode}}</text>
+        <text class="num discount">-¥{{item.discountAmount}}</text>
+      </view>
+    </block>
+  </jj-card>
+
+  <jj-card wx:if="{{order}}" custom-class="items-card">
+    <view class="section-head">
+      <view>
+        <view class="section-title">商品明细</view>
+        <view class="section-sub">共 {{order.items.length}} 件商品</view>
+      </view>
     </view>
-  </view>
-
-  <view wx:if="{{order}}" class="card">
-    <view class="title">订单信息</view>
-    <view class="desc">派单状态：{{order.dispatchStatus}}</view>
-    <view class="desc">库存策略：{{order.stockDeductPolicy}} · {{order.stockDeducted ? '已实扣' : '未实扣'}}</view>
-    <view class="desc">库存是否回补：{{order.stockRestored ? '是' : '否'}}</view>
-    <view class="desc">会员等级：{{order.memberLevel || 'BRONZE'}}（优先级 {{order.dispatchPriority || 0}}）</view>
-    <view class="desc">{{order.dispatchPriorityReason || '标准出单'}}</view>
-    <view class="desc">积分奖励：{{order.memberRewardIssued ? ('已发放 ' + order.memberRewardPoints + ' 积分') : '未发放'}}</view>
-    <view wx:if="{{order.dynamicEtaMinutes !== null}}" class="desc num">
-      动态 ETA：{{order.dynamicEtaMinutes}} 分钟（剩余 {{order.remainingDistanceKm}} km）
-    </view>
-    <view class="desc num">创建：{{order.createdAt}}</view>
-    <view class="desc num">支付截止：{{order.payExpireAt}}</view>
-    <view wx:if="{{order.paidAt}}" class="desc num">支付：{{order.paidAt}}</view>
-    <view wx:if="{{order.dispatchQueuedAt}}" class="desc num">入队：{{order.dispatchQueuedAt}}</view>
-    <view wx:if="{{order.dispatchAcceptedAt}}" class="desc num">接单：{{order.dispatchAcceptedAt}}</view>
-    <view wx:if="{{order.fulfillingAt}}" class="desc num">履约开始：{{order.fulfillingAt}}</view>
-    <view wx:if="{{order.completedAt}}" class="desc num">完成：{{order.completedAt}}</view>
-    <view wx:if="{{order.cancelledAt}}" class="desc num">取消：{{order.cancelledAt}}</view>
-    <view wx:if="{{order.cancelReason}}" class="desc">取消原因：{{order.cancelReason}}</view>
-  </view>
-
-  <view wx:if="{{order}}" class="card">
-    <view class="title">商品明细</view>
     <block wx:for="{{order.items}}" wx:key="skuId">
-      <view class="line">
-        <view class="desc">{{item.name}}</view>
-        <view class="desc num">x{{item.qty}} / ¥{{item.lineAmount}}</view>
+      <view class="sku-row">
+        <image wx:if="{{item.image || item.mainImage || item.coverImage}}" class="sku-image" src="{{item.image || item.mainImage || item.coverImage}}" mode="aspectFill" />
+        <jj-bottle wx:else category="酒" tone="amber" size="{{76}}" />
+        <view class="sku-main">
+          <view class="sku-name ellipsis">{{item.name}}</view>
+          <view class="sku-meta num">x{{item.qty || item.quantity}}</view>
+        </view>
+        <view class="sku-price num">¥{{item.lineAmount}}</view>
       </view>
     </block>
-  </view>
-
-  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error">{{error}}</view>
+  </jj-card>
 </view>

@@ -1,34 +1,131 @@
-<view class="page">
-  <view wx:if="{{error}}" class="jjjs-notice jjjs-notice--error top-notice">{{error}}</view>
+<view class="page member-page">
+  <jj-notice wx:if="{{error}}" tone="error" custom-class="top-notice">{{error}}</jj-notice>
 
-  <view class="hero-card">
-    <view class="hero-eyebrow">JIU JU JI SONG CLUB</view>
-    <view class="hero-title">会员中心</view>
-    <view class="hero-sub">积分成长 · 券包优惠 · 专属权益</view>
-    <view class="hero-level">{{profile ? profile.levelText : "青铜会员"}}</view>
-    <image class="hero-rabbit" src="/assets/rabbit-mascot.png" mode="aspectFit" />
+  <view class="member-hero">
+    <view class="user-head">
+      <view class="avatar-shell">
+        <image class="user-avatar" src="{{userSession.avatarUrl || '/assets/rabbit-mascot.png'}}" mode="aspectFill" />
+        <button class="avatar-btn" open-type="chooseAvatar"></button>
+      </view>
+      <view class="user-main">
+        <view class="user-name">{{userSession.nickName || '未授权用户'}}</view>
+        <view class="user-level">{{profile ? profile.levelText : '登录后查看会员权益'}}</view>
+      </view>
+    </view>
+    <view class="hero-actions">
+      <view class="task-badge">任务中心</view>
+      <view class="settings-dot">设置</view>
+    </view>
   </view>
 
-  <view class="card claim-card">
-    <view class="section-head">
-      <view class="title">会员领券</view>
-      <view class="sub-text">输入活动券码立即到账</view>
+  <view class="vip-panel">
+    <view class="vip-head">
+      <view>
+        <view class="vip-title">会员权益</view>
+        <view class="vip-sub">{{profile ? '积分成长 · 券包优惠 · 专属服务' : '登录后可领取新人券并查看会员档案'}}</view>
+      </view>
+      <view class="vip-action">{{benefits ? benefits.currentLevel : '青铜会员'}} ›</view>
     </view>
-    <input
-      class="input"
-      placeholder="输入优惠券码（如 MEMBER8）"
-      value="{{claimCouponCode}}"
-      bindinput="onInputClaimCouponCode"
-    />
-    <button type="primary" loading="{{claiming}}" bindtap="onTapClaimCoupon">立即领取</button>
+    <view class="vip-benefits">
+      <view class="vip-benefit">
+        <view class="vip-benefit-title">专享红包</view>
+        <view class="vip-benefit-sub">券包权益</view>
+      </view>
+      <view class="vip-benefit">
+        <view class="vip-benefit-title">配送权益</view>
+        <view class="vip-benefit-sub">{{benefits ? benefits.deliveryPriorityText : '配送权益'}}</view>
+      </view>
+    </view>
   </view>
 
-  <view wx:if="{{profile}}" class="card">
-    <view class="section-head">
-      <view class="title">会员档案</view>
-      <view class="sub-text">账户累计贡献</view>
+  <view class="asset-panel">
+    <view class="asset-cell">
+      <view class="asset-title">资产数据</view>
+      <view class="asset-value num">{{coupons.length}}</view>
+      <view class="asset-sub">我的券包</view>
     </view>
-    <view class="metric-grid">
+    <view class="asset-divider"></view>
+    <view class="asset-cell">
+      <view class="asset-title">积分</view>
+      <view class="asset-value num">{{profile ? profile.points : 0}}</view>
+      <view class="asset-sub">积分兑好礼</view>
+    </view>
+    <view class="asset-arrow">›</view>
+  </view>
+
+  <view class="quick-panel">
+    <view class="panel-title">常用功能</view>
+    <view class="quick-grid">
+      <view class="quick-item" bindtap="onTapAddressManager">
+        <view class="quick-icon">址</view>
+        <view>收货地址</view>
+      </view>
+      <view class="quick-item" bindtap="onTapOpenOrderList">
+        <view class="quick-icon">票</view>
+        <view>发票开具</view>
+      </view>
+      <view class="quick-item" bindtap="onTapOpenOrderList">
+        <view class="quick-icon">售</view>
+        <view>售后记录</view>
+      </view>
+      <view class="quick-item" bindtap="onTapOpenOrderList">
+        <view class="quick-icon">单</view>
+        <view>我的订单</view>
+      </view>
+      <view class="quick-item" bindtap="onTapCustomerService">
+        <view class="quick-icon">客</view>
+        <view>在线客服</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="coupon-claim-panel">
+    <view class="panel-head">
+      <view>
+        <view class="panel-title">领券中心</view>
+        <view class="panel-sub">输入活动券码立即到账</view>
+      </view>
+      <view class="panel-tag">会员</view>
+    </view>
+    <view class="claim-row">
+      <input class="claim-input" placeholder="输入优惠券码" value="{{claimCouponCode}}" bindinput="onInputClaimCouponCode" />
+      <button class="claim-btn" loading="{{claiming}}" bindtap="onTapClaimCoupon">领取</button>
+    </view>
+  </view>
+
+  <view class="service-panel">
+    <view class="panel-head">
+      <view>
+        <view class="panel-title">售后申请记录</view>
+        <view class="panel-sub">查看退款、换货处理进度</view>
+      </view>
+      <button class="panel-more" bindtap="onTapOpenOrderList">去订单</button>
+    </view>
+    <block wx:if="{{afterSaleTickets.length > 0}}">
+      <block wx:for="{{afterSaleTickets}}" wx:key="afterSaleId">
+        <view class="aftersale-row" data-order-id="{{item.orderId}}" bindtap="onTapOpenAfterSale">
+          <view class="aftersale-head">
+            <view>
+              <view class="aftersale-title">{{item.typeText}}</view>
+              <view class="aftersale-meta num">#{{item.orderId}}</view>
+            </view>
+            <view class="jjjs-tag {{item.statusClass}}">{{item.statusText}}</view>
+          </view>
+          <view class="aftersale-progress">{{item.progressText}}</view>
+          <view class="aftersale-reason">原因：{{item.reason}}</view>
+          <view class="aftersale-foot">
+            <text>{{item.createdAtText}}</text>
+            <text wx:if="{{item.requestedAmount > 0}}" class="num">¥{{item.amountText}}</text>
+          </view>
+        </view>
+      </block>
+    </block>
+    <view wx:else class="empty-sub">暂无售后申请记录；已付款订单可在订单详情中申请售后。</view>
+  </view>
+
+  <view class="profile-panel">
+    <view class="panel-title">会员档案</view>
+    <view wx:if="{{profile}}" class="metric-grid">
       <view class="metric-box">
         <view class="metric-label">当前积分</view>
         <view class="metric-value num">{{profile.points}}</view>
@@ -46,61 +143,45 @@
         <view class="metric-value num">{{profile.totalOrderCount}}</view>
       </view>
     </view>
+    <view wx:else class="guest-tip">登录后查看积分、成长值、累计订单与消费记录。</view>
   </view>
 
-  <view wx:if="{{benefits}}" class="card">
-    <view class="section-head">
-      <view class="title">等级权益</view>
-      <view class="sub-text">越高等级，配送与优惠越优先</view>
+  <view class="coupon-section">
+    <view class="panel-head">
+      <view class="panel-title">我的券包</view>
+      <view class="panel-sub">共 {{coupons.length}} 张</view>
     </view>
-    <view class="benefit-row">
-      <view class="benefit-label">当前等级</view>
-      <view class="jjjs-tag jjjs-tag--brand">{{benefits.currentLevel}}</view>
-    </view>
-    <view class="benefit-row">
-      <view class="benefit-label">配送权益</view>
-      <view class="benefit-value">{{benefits.deliveryPriorityText}}</view>
-    </view>
-    <view class="benefit-row">
-      <view class="benefit-label">专属券</view>
-      <view class="benefit-value">{{benefits.exclusiveCouponCodes || "暂无"}}</view>
-    </view>
-    <view wx:if="{{benefits.nextLevel}}" class="jjjs-notice jjjs-notice--warning level-up-tip">
-      距离 {{benefits.nextLevel.level}} 还差 {{benefits.nextLevel.pointsToNextLevel}} 积分
-    </view>
-  </view>
-
-  <view class="card">
-    <view class="section-head">
-      <view class="title">我的券包</view>
-      <view class="sub-text">共 {{coupons.length}} 张</view>
-    </view>
-    <view wx:if="{{coupons.length === 0}}" class="muted">暂无已领取优惠券</view>
-    <block wx:for="{{coupons}}" wx:key="rowKey">
-      <view class="coupon-row">
-        <view class="coupon-main">
+    <scroll-view wx:if="{{coupons.length > 0}}" class="coupon-rail" scroll-x="true" enhanced="true" show-scrollbar="{{false}}">
+      <block wx:for="{{coupons}}" wx:key="rowKey">
+        <view class="coupon-card">
+          <view class="coupon-amount num">¥{{item.coupon.discountAmountText}}</view>
           <view class="coupon-name">{{item.coupon.name}}</view>
-          <view class="coupon-meta num">立减 ¥{{item.coupon.discountAmountText}} · 满 ¥{{item.coupon.minSpendAmountText}}</view>
+          <view class="coupon-meta num">满 ¥{{item.coupon.minSpendAmountText}} 可用</view>
+          <view class="coupon-tag {{item.usableTagClass}}">{{item.usableText}}</view>
         </view>
-        <view class="jjjs-tag {{item.usableTagClass}}">{{item.usableText}}</view>
-      </view>
-    </block>
+      </block>
+    </scroll-view>
+    <view wx:else class="empty-sub">暂无已领取优惠券。</view>
   </view>
 
-  <view class="card">
-    <view class="section-head">
-      <view class="title">积分流水</view>
-      <view class="sub-text">最近 {{pointsLedger.length}} 条</view>
-    </view>
-    <view wx:if="{{pointsLedger.length === 0}}" class="muted">暂无积分流水</view>
-    <block wx:for="{{pointsLedger}}" wx:key="ledgerId">
-      <view class="ledger-row">
-        <view class="ledger-main">
-          <view class="ledger-reason">{{item.reason}}</view>
-          <view class="ledger-meta">{{item.sourceText}}</view>
-        </view>
-        <view class="ledger-delta {{item.deltaClass}} num">{{item.deltaText}}</view>
+  <view class="ledger-panel">
+    <view class="panel-head">
+      <view>
+        <view class="panel-title">积分流水</view>
+        <view class="panel-sub">最近 {{pointsLedger.length}} 条</view>
       </view>
+    </view>
+    <block wx:if="{{pointsLedger.length > 0}}">
+      <block wx:for="{{pointsLedger}}" wx:key="ledgerId">
+        <view class="ledger-row">
+          <view>
+            <view class="ledger-reason">{{item.reason}}</view>
+            <view class="ledger-meta">{{item.sourceText}}</view>
+          </view>
+          <view class="ledger-delta {{item.deltaClass}} num">{{item.deltaText}}</view>
+        </view>
+      </block>
     </block>
+    <view wx:else class="empty-sub">暂无积分流水。</view>
   </view>
 </view>

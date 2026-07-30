@@ -1,8 +1,9 @@
-export const TRANSPORT_MODE = "cloudContainer";
-export const BASE_URL = "http://127.0.0.1:3100";
+export const USE_MOCK_API = false;
+export const TRANSPORT_MODE = "https";
+export const BASE_URL = "https://offering-criticism-slight-recording.trycloudflare.com";
 
 export const CLOUD_CONTAINER_CONFIG = {
-  enabled: true,
+  enabled: false,
   env: "prod-d9g4vg1dibd0fc49f",
   service: "express-i1pf",
   preferFallbackHttp: true

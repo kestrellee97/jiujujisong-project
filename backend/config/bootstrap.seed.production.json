@@ -1,4 +1,5 @@
 {
-  "warehouses": [],
-  "catalogItems": []
+  "stores": [],
+  "products": [],
+  "inventory": []
 }

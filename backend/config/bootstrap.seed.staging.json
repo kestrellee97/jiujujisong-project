@@ -1,60 +1,105 @@
 {
-  "warehouses": [
+  "stores": [
     {
-      "id": "wh-stg-sh-jg-001",
-      "name": "预发-静安前置仓",
-      "city": "上海",
+      "id": "store-stg-001",
+      "name": "Staging Store 001",
+      "city": "Shanghai",
       "lat": 31.23331,
       "lng": 121.4597,
       "serviceRadiusKm": 5,
       "businessHours": "09:00-23:00",
       "serviceAreaPolygon": [
-        [31.255, 121.435],
-        [31.255, 121.495],
-        [31.215, 121.505],
-        [31.205, 121.445]
+        [
+          31.255,
+          121.435
+        ],
+        [
+          31.255,
+          121.495
+        ],
+        [
+          31.215,
+          121.505
+        ],
+        [
+          31.205,
+          121.445
+        ]
       ]
     },
     {
-      "id": "wh-stg-sh-pd-002",
-      "name": "预发-浦东前置仓",
-      "city": "上海",
+      "id": "store-stg-002",
+      "name": "Staging Store 002",
+      "city": "Shanghai",
       "lat": 31.22812,
       "lng": 121.54435,
       "serviceRadiusKm": 4.5,
       "businessHours": "09:00-23:30",
       "serviceAreaPolygon": [
-        [31.255, 121.508],
-        [31.255, 121.578],
-        [31.205, 121.592],
-        [31.188, 121.525]
+        [
+          31.255,
+          121.508
+        ],
+        [
+          31.255,
+          121.578
+        ],
+        [
+          31.205,
+          121.592
+        ],
+        [
+          31.188,
+          121.525
+        ]
       ]
     }
   ],
-  "catalogItems": [
+  "products": [
     {
-      "warehouseId": "wh-stg-sh-jg-001",
       "skuId": "sku-001",
-      "name": "青岛经典 500ml*12",
-      "price": 79,
-      "stock": 50,
-      "abv": "4.3%"
+      "merchantCode": "sku-001",
+      "name": "Test Beer 500ml*12",
+      "shortTitle": "Test Beer 500ml*12",
+      "salePrice": 79,
+      "originalPrice": 89,
+      "abv": "4.3%",
+      "isFlashSale": true
     },
     {
-      "warehouseId": "wh-stg-sh-jg-001",
-      "skuId": "sku-005",
-      "name": "杰克丹尼 700ml",
-      "price": 188,
-      "stock": 20,
-      "abv": "40%"
-    },
-    {
-      "warehouseId": "wh-stg-sh-pd-002",
       "skuId": "sku-002",
-      "name": "百威 500ml*12",
-      "price": 85,
-      "stock": 60,
+      "merchantCode": "sku-002",
+      "name": "Test Lager 500ml*12",
+      "shortTitle": "Test Lager 500ml*12",
+      "salePrice": 85,
+      "originalPrice": 99,
       "abv": "4.5%"
+    },
+    {
+      "skuId": "sku-005",
+      "merchantCode": "sku-005",
+      "name": "Test Whisky 700ml",
+      "shortTitle": "Test Whisky 700ml",
+      "salePrice": 188,
+      "originalPrice": 218,
+      "abv": "40%"
+    }
+  ],
+  "inventory": [
+    {
+      "storeId": "store-stg-001",
+      "skuId": "sku-001",
+      "stock": 50
+    },
+    {
+      "storeId": "store-stg-001",
+      "skuId": "sku-005",
+      "stock": 20
+    },
+    {
+      "storeId": "store-stg-002",
+      "skuId": "sku-002",
+      "stock": 60
     }
   ]
 }

@@ -1,6 +1,6 @@
 # 酒局急送接口设计文档（V2 终态）
 
-> 版本：V2（M10 收口，对齐 backend/src/routes/ 18 文件 109 routes）
+> 版本：V2（M10 收口，对齐 backend/src/routes/ 18 文件 110 routes）  
 > 契约源：`backend/openapi/openapi.v1.yaml`（OpenAPI 3.0.3）
 > 实现源：`backend/src/routes/*.routes.js` + `backend/src/services/<domain>/*.service.js`
 
@@ -66,7 +66,7 @@ V2 重构（M3-M9）后路由按 18 文件分布：
 | `routes/catalog.routes.js`     |  7 | §3.4 |
 | `routes/address.routes.js`     |  6 | §3.5 |
 | `routes/cart.routes.js`        |  6 | §3.6 |
-| `routes/order.routes.js`       | 10 | §3.7 |
+| `routes/order.routes.js`       | 11 | §3.7 |
 | `routes/payment.routes.js`     |  6 | §3.8 |
 | `routes/trade.routes.js`       |  3 | §3.9 |
 | `routes/dispatch.routes.js`    | 11 | §3.10 |
@@ -78,7 +78,7 @@ V2 重构（M3-M9）后路由按 18 文件分布：
 | `routes/audit.routes.js`       |  1 | §3.16 |
 | `routes/finance.routes.js`     |  3 | §3.17 |
 | `routes/ops.routes.js`         | 13 | §3.18 |
-| **合计** | **109** | |
+| **合计** | **110** | |
 
 ### 2.1 C 端 vs admin 物理边界（M9 落地）
 
@@ -121,7 +121,7 @@ C 端只读。
 |---|---|---|
 | GET | `/api/shop/categories` | 商品分类树（一/二级） |
 | GET | `/api/shop/products` | 商品列表（支持分类筛选、分页） |
-| GET | `/api/shop/product/:skuId` | 商品详情（SKU + 价格 + 规格 + 仓位库存） |
+| GET | `/api/shop/product/:skuId` | 商品详情（SKU + 价格 + 库存 + 主图/轮播图 + 详情图 + 卖点 + 规格参数 + 推荐商品） |
 | GET | `/api/shop/home` | 首页聚合（banner + 推荐 + 分类） |
 
 ---
@@ -178,6 +178,7 @@ V2 订单链路：preview → reserve → create → pay → fulfill → complet
 | POST | `/api/order/cancel` | 取消订单（请求体 `{orderId, reason}`） |
 | GET  | `/api/order/:orderId` | 订单详情 |
 | GET  | `/api/orders?status=&limit=` | 用户订单列表 |
+| POST | `/api/order/address/update` | 待支付订单修改收货地址并刷新预计送达时间 |
 | POST | `/api/order/pay` | 发起支付（mock 或微信支付） |
 | POST | `/api/order/fulfill/start` | 履约开始（ops/warehouse） |
 | POST | `/api/order/fulfill/complete` | 履约完成（ops/warehouse） |
